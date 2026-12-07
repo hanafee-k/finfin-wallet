@@ -1,11 +1,25 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Upload, FileSpreadsheet, FileJson } from 'lucide-react'
+import {
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  LogOut,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { db } from '../db'
 import {
   importCsvTransactionsToDb,
   importJsonBackupToDb,
 } from '../db/repository'
+import { ensureDefaultCategories, LOCAL_USER_ID } from '../db/seed'
+import {
+  clearLastSyncTimestamp,
+  clearLocalDatabase,
+  syncWithSupabase,
+} from '../db/sync'
 import {
   buildGrabShiftsCsv,
   buildJsonBackup,
@@ -14,6 +28,8 @@ import {
   parseTransactionsCsv,
 } from '../lib/backup'
 import { getTodayBangkokISO } from '../lib/format'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { useAppStore } from '../store/useAppStore'
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType })
@@ -28,10 +44,63 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
 }
 
 export function SettingsPage() {
+  const user = useAppStore((s) => s.user)
+  const syncStatus = useAppStore((s) => s.syncStatus)
+  const syncError = useAppStore((s) => s.syncError)
+  const lastSyncedAt = useAppStore((s) => s.lastSyncedAt)
+
   const jsonInputRef = useRef<HTMLInputElement>(null)
   const csvInputRef = useRef<HTMLInputElement>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function handleManualSync() {
+    if (!user) return
+    setStatusMessage(null)
+    setErrorMessage(null)
+    await syncWithSupabase(user.id)
+    if (useAppStore.getState().syncStatus === 'synced') {
+      setStatusMessage('ซิงค์ข้อมูลกับ Cloud สำเร็จ')
+    }
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return
+    setBusy(true)
+    await supabase.auth.signOut()
+    useAppStore.getState().setUser(null)
+    setBusy(false)
+    setStatusMessage('ออกจากระบบเรียบร้อยแล้ว')
+  }
+
+  async function handleDeleteAccount() {
+    if (!supabase || !user) return
+    const confirmed = window.confirm(
+      'คำเตือน: การลบบัญชีจะลบข้อมูลทั้งหมดทั้งบน Cloud และในเครื่องนี้ถาวร ต้องการดำเนินการต่อหรือไม่?',
+    )
+    if (!confirmed) return
+
+    setBusy(true)
+    setErrorMessage(null)
+    setStatusMessage(null)
+
+    const { error } = await supabase.rpc('delete_my_account_data')
+    if (error) {
+      setBusy(false)
+      setErrorMessage(`ลบบัญชีไม่สำเร็จ: ${error.message}`)
+      return
+    }
+
+    clearLastSyncTimestamp(user.id)
+    await clearLocalDatabase()
+    await supabase.auth.signOut()
+    useAppStore.getState().setUser(null)
+    useAppStore.getState().setLastSyncedAt(null)
+    await ensureDefaultCategories(LOCAL_USER_ID, false)
+    setBusy(false)
+    setStatusMessage('ลบบัญชีและข้อมูลทั้งหมดเรียบร้อยแล้ว')
+  }
 
   async function handleExportJson() {
     setErrorMessage(null)
@@ -116,22 +185,66 @@ export function SettingsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-slate-900">
           บัญชีผู้ใช้และการซิงค์
         </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          ตอนนี้ข้อมูลเก็บในเครื่องแบบออฟไลน์ (IndexedDB) — จะเชื่อม Google
-          Login + Supabase Sync ในขั้นถัดไป
-        </p>
-        <div className="mt-3">
-          <Link
-            to="/login"
-            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-          >
-            ดูหน้าเข้าสู่ระบบ
-          </Link>
-        </div>
+
+        {user ? (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-emerald-50 p-3 text-xs">
+              <p className="font-semibold text-emerald-900">
+                เข้าสู่ระบบแล้ว: {user.email ?? user.id}
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-700">
+                {lastSyncedAt
+                  ? `ซิงค์ล่าสุด: ${new Date(lastSyncedAt).toLocaleString('th-TH')}`
+                  : 'ยังไม่ได้ซิงค์ในรอบนี้'}
+              </p>
+            </div>
+
+            {syncError && (
+              <p className="rounded-xl bg-rose-50 p-2.5 text-xs text-rose-700">
+                ข้อผิดพลาดการซิงค์: {syncError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={busy || syncStatus === 'pending'}
+                onClick={handleManualSync}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                ซิงค์ตอนนี้
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleSignOut}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                ออกจากระบบ
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500">
+              {isSupabaseConfigured
+                ? 'ยังไม่เข้าสู่ระบบ — ข้อมูลตอนนี้ถูกเก็บในเครื่องและจะซิงค์ให้อัตโนมัติเมื่อล็อกอินด้วย Gmail'
+                : 'ทำงานในโหมดออฟไลน์ในเครื่อง (ยังไม่ได้ตั้งค่าคีย์ Supabase)'}
+            </p>
+            <Link
+              to="/login"
+              className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              เข้าสู่ระบบด้วย Gmail
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -229,6 +342,24 @@ export function SettingsPage() {
           </p>
         )}
       </div>
+
+      {user && (
+        <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/50 p-4">
+          <h2 className="text-sm font-semibold text-rose-800">พื้นที่อันตราย</h2>
+          <p className="text-[11px] text-rose-700">
+            ลบบัญชีและข้อมูลทั้งหมดที่ซิงค์อยู่บน Cloud และในเครื่องนี้อย่างถาวร
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleDeleteAccount}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ลบบัญชีและข้อมูลทั้งหมด
+          </button>
+        </div>
+      )}
     </section>
   )
 }

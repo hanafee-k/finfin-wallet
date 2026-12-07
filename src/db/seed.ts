@@ -19,18 +19,20 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategoryTemplate[] = [
 
 export const LOCAL_USER_ID = 'local'
 
-let seedingPromise: Promise<void> | null = null
+let seedingPromise: Promise<boolean> | null = null
 
+/** Seed default categories if none exist. Returns true if new rows were added. */
 export async function ensureDefaultCategories(
   userId: string = LOCAL_USER_ID,
-): Promise<void> {
+  enqueueForSync: boolean = false,
+): Promise<boolean> {
   if (seedingPromise) return seedingPromise
 
   seedingPromise = (async () => {
     const existingCount = await db.categories
       .filter((c) => !c.deleted)
       .count()
-    if (existingCount > 0) return
+    if (existingCount > 0) return false
 
     const now = new Date().toISOString()
     const rows: CategoryRecord[] = DEFAULT_CATEGORIES.map((tpl) => ({
@@ -44,7 +46,20 @@ export async function ensureDefaultCategories(
       deleted: false,
     }))
 
-    await db.categories.bulkAdd(rows)
+    await db.transaction('rw', db.categories, db.sync_queue, async () => {
+      await db.categories.bulkAdd(rows)
+      if (enqueueForSync) {
+        await db.sync_queue.bulkPut(
+          rows.map((r) => ({
+            key: `categories:${r.id}`,
+            table_name: 'categories',
+            record_id: r.id,
+            queued_at: now,
+          })),
+        )
+      }
+    })
+    return true
   })().finally(() => {
     seedingPromise = null
   })

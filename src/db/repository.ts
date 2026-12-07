@@ -2,15 +2,23 @@ import {
   db,
   type CategoryRecord,
   type GrabShiftRecord,
+  type SyncTableName,
   type TransactionRecord,
 } from './index'
 import { LOCAL_USER_ID } from './seed'
+import { enqueueSyncChange, requestBackgroundSync } from './sync'
 import { isValidISODate, roundMoney } from '../lib/format'
 import { useAppStore } from '../store/useAppStore'
 
-function markPendingChange() {
+function getActiveUserId(): string {
+  return useAppStore.getState().user?.id ?? LOCAL_USER_ID
+}
+
+async function markChanged(table: SyncTableName, recordId: string) {
+  await enqueueSyncChange(table, recordId)
   const { isOnline, setSyncStatus } = useAppStore.getState()
   setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
 }
 
 export interface TransactionInput {
@@ -32,7 +40,7 @@ export function validateTransactionInput(input: TransactionInput): string | null
 
 export async function addTransaction(
   input: TransactionInput,
-  userId: string = LOCAL_USER_ID,
+  userId: string = getActiveUserId(),
 ): Promise<TransactionRecord> {
   const error = validateTransactionInput(input)
   if (error) throw new Error(error)
@@ -49,7 +57,7 @@ export async function addTransaction(
     deleted: false,
   }
   await db.transactions.add(record)
-  markPendingChange()
+  await markChanged('transactions', record.id)
   return record
 }
 
@@ -68,7 +76,7 @@ export async function updateTransaction(
     note: input.note.trim(),
     updated_at: new Date().toISOString(),
   })
-  markPendingChange()
+  await markChanged('transactions', id)
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
@@ -76,7 +84,7 @@ export async function deleteTransaction(id: string): Promise<void> {
     deleted: true,
     updated_at: new Date().toISOString(),
   })
-  markPendingChange()
+  await markChanged('transactions', id)
 }
 
 export interface GrabShiftInput {
@@ -119,7 +127,7 @@ export function validateGrabShiftInput(input: GrabShiftInput): string | null {
 
 export async function addGrabShift(
   input: GrabShiftInput,
-  userId: string = LOCAL_USER_ID,
+  userId: string = getActiveUserId(),
 ): Promise<GrabShiftRecord> {
   const error = validateGrabShiftInput(input)
   if (error) throw new Error(error)
@@ -140,7 +148,7 @@ export async function addGrabShift(
     deleted: false,
   }
   await db.grab_shifts.add(record)
-  markPendingChange()
+  await markChanged('grab_shifts', record.id)
   return record
 }
 
@@ -163,7 +171,7 @@ export async function updateGrabShift(
     note: input.note.trim(),
     updated_at: new Date().toISOString(),
   })
-  markPendingChange()
+  await markChanged('grab_shifts', id)
 }
 
 export async function deleteGrabShift(id: string): Promise<void> {
@@ -171,7 +179,7 @@ export async function deleteGrabShift(id: string): Promise<void> {
     deleted: true,
     updated_at: new Date().toISOString(),
   })
-  markPendingChange()
+  await markChanged('grab_shifts', id)
 }
 
 export interface CategoryInput {
@@ -188,7 +196,7 @@ export function validateCategoryInput(input: CategoryInput): string | null {
 
 export async function addCategory(
   input: CategoryInput,
-  userId: string = LOCAL_USER_ID,
+  userId: string = getActiveUserId(),
 ): Promise<CategoryRecord> {
   const error = validateCategoryInput(input)
   if (error) throw new Error(error)
@@ -204,7 +212,7 @@ export async function addCategory(
     deleted: false,
   }
   await db.categories.add(record)
-  markPendingChange()
+  await markChanged('categories', record.id)
   return record
 }
 
@@ -220,7 +228,7 @@ export async function updateCategory(
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
     updated_at: new Date().toISOString(),
   })
-  markPendingChange()
+  await markChanged('categories', id)
 }
 
 export async function importJsonBackupToDb(payload: {
@@ -228,28 +236,76 @@ export async function importJsonBackupToDb(payload: {
   transactions: TransactionRecord[]
   grab_shifts: GrabShiftRecord[]
 }): Promise<{ categories: number; transactions: number; grabShifts: number }> {
+  const activeUserId = getActiveUserId()
+  const now = new Date().toISOString()
+
+  const cats = payload.categories.map((c) => ({
+    ...c,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const txs = payload.transactions.map((t) => ({
+    ...t,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const shifts = payload.grab_shifts.map((g) => ({
+    ...g,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+
   await db.transaction(
     'rw',
     db.categories,
     db.transactions,
     db.grab_shifts,
+    db.sync_queue,
     async () => {
-      if (payload.categories.length > 0) {
-        await db.categories.bulkPut(payload.categories)
+      if (cats.length > 0) {
+        await db.categories.bulkPut(cats)
+        await db.sync_queue.bulkPut(
+          cats.map((c) => ({
+            key: `categories:${c.id}`,
+            table_name: 'categories' as const,
+            record_id: c.id,
+            queued_at: now,
+          })),
+        )
       }
-      if (payload.transactions.length > 0) {
-        await db.transactions.bulkPut(payload.transactions)
+      if (txs.length > 0) {
+        await db.transactions.bulkPut(txs)
+        await db.sync_queue.bulkPut(
+          txs.map((t) => ({
+            key: `transactions:${t.id}`,
+            table_name: 'transactions' as const,
+            record_id: t.id,
+            queued_at: now,
+          })),
+        )
       }
-      if (payload.grab_shifts.length > 0) {
-        await db.grab_shifts.bulkPut(payload.grab_shifts)
+      if (shifts.length > 0) {
+        await db.grab_shifts.bulkPut(shifts)
+        await db.sync_queue.bulkPut(
+          shifts.map((g) => ({
+            key: `grab_shifts:${g.id}`,
+            table_name: 'grab_shifts' as const,
+            record_id: g.id,
+            queued_at: now,
+          })),
+        )
       }
     },
   )
-  markPendingChange()
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+
   return {
-    categories: payload.categories.length,
-    transactions: payload.transactions.length,
-    grabShifts: payload.grab_shifts.length,
+    categories: cats.length,
+    transactions: txs.length,
+    grabShifts: shifts.length,
   }
 }
 
@@ -261,7 +317,7 @@ export async function importCsvTransactionsToDb(
     amount: number
     note: string
   }[],
-  userId: string = LOCAL_USER_ID,
+  userId: string = getActiveUserId(),
 ): Promise<number> {
   const now = new Date().toISOString()
   const existingCategories = await db.categories
@@ -307,15 +363,39 @@ export async function importCsvTransactionsToDb(
     })
   }
 
-  await db.transaction('rw', db.categories, db.transactions, async () => {
-    if (newCategories.length > 0) {
-      await db.categories.bulkAdd(newCategories)
-    }
-    if (newTransactions.length > 0) {
-      await db.transactions.bulkAdd(newTransactions)
-    }
-  })
+  await db.transaction(
+    'rw',
+    db.categories,
+    db.transactions,
+    db.sync_queue,
+    async () => {
+      if (newCategories.length > 0) {
+        await db.categories.bulkAdd(newCategories)
+        await db.sync_queue.bulkPut(
+          newCategories.map((c) => ({
+            key: `categories:${c.id}`,
+            table_name: 'categories' as const,
+            record_id: c.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (newTransactions.length > 0) {
+        await db.transactions.bulkAdd(newTransactions)
+        await db.sync_queue.bulkPut(
+          newTransactions.map((t) => ({
+            key: `transactions:${t.id}`,
+            table_name: 'transactions' as const,
+            record_id: t.id,
+            queued_at: now,
+          })),
+        )
+      }
+    },
+  )
 
-  markPendingChange()
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
   return newTransactions.length
 }

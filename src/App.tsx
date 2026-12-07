@@ -1,13 +1,89 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { ensureDefaultCategories, LOCAL_USER_ID } from './db/seed'
+import { syncWithSupabase } from './db/sync'
+import { isAllowedEmail, isSupabaseConfigured, supabase } from './lib/supabase'
 import { AddPage } from './pages/AddPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { GrabPage } from './pages/GrabPage'
 import { LoginPage } from './pages/LoginPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SummaryPage } from './pages/SummaryPage'
+import { useAppStore } from './store/useAppStore'
 
 export function App() {
+  useEffect(() => {
+    const store = useAppStore.getState()
+
+    const handleOnline = () => {
+      useAppStore.getState().setOnline(true)
+      const currentUser = useAppStore.getState().user
+      if (currentUser) {
+        void syncWithSupabase(currentUser.id)
+      }
+    }
+    const handleOffline = () => useAppStore.getState().setOnline(false)
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    if (!isSupabaseConfigured || !supabase) {
+      store.setAuthReady(true)
+      void ensureDefaultCategories(LOCAL_USER_ID, false)
+      return () => {
+        window.removeEventListener('online', handleOnline)
+        window.removeEventListener('offline', handleOffline)
+      }
+    }
+
+    const client = supabase
+
+    const applySession = async (
+      session: { user: { id: string; email?: string } } | null,
+    ) => {
+      if (!session) {
+        useAppStore.getState().setUser(null)
+        useAppStore.getState().setAuthReady(true)
+        await ensureDefaultCategories(LOCAL_USER_ID, false)
+        return
+      }
+
+      if (!isAllowedEmail(session.user.email)) {
+        await client.auth.signOut()
+        useAppStore.getState().setUser(null)
+        useAppStore.getState().setAuthReady(true)
+        useAppStore
+          .getState()
+          .setSyncStatus('error', 'อีเมลนี้ไม่ได้รับอนุญาตให้เข้าใช้งาน')
+        return
+      }
+
+      useAppStore.getState().setUser({
+        id: session.user.id,
+        email: session.user.email ?? null,
+      })
+      useAppStore.getState().setAuthReady(true)
+      await syncWithSupabase(session.user.id)
+    }
+
+    void client.auth.getSession().then(({ data }) => {
+      void applySession(data.session)
+    })
+
+    const { data: authListener } = client.auth.onAuthStateChange(
+      (_event, session) => {
+        void applySession(session)
+      },
+    )
+
+    return () => {
+      authListener.subscription.unsubscribe()
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
+
   return (
     <BrowserRouter>
       <Routes>

@@ -1,6 +1,9 @@
-import { AlertCircle, CheckCircle2, CloudOff, RefreshCw } from 'lucide-react'
-import { useAppStore, type SyncStatus } from '../store/useAppStore'
+import { AlertCircle, CheckCircle2, CloudOff, LogIn, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { syncWithSupabase } from '../db/sync'
 import { cn } from '../lib/format'
+import { isSupabaseConfigured } from '../lib/supabase'
+import { useAppStore, type SyncStatus } from '../store/useAppStore'
 
 const STATUS_CONFIG: Record<
   SyncStatus,
@@ -29,18 +32,42 @@ const STATUS_CONFIG: Record<
 }
 
 export function SyncBadge() {
+  const user = useAppStore((s) => s.user)
   const syncStatus = useAppStore((s) => s.syncStatus)
+  const syncError = useAppStore((s) => s.syncError)
+
+  if (!user) {
+    return (
+      <Link
+        to="/login"
+        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+      >
+        <LogIn className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+        <span>{isSupabaseConfigured ? 'เข้าสู่ระบบ' : 'โหมดเครื่อง'}</span>
+      </Link>
+    )
+  }
+
   const { label, className, Icon } = STATUS_CONFIG[syncStatus]
 
   return (
-    <span
+    <button
+      type="button"
+      onClick={() => void syncWithSupabase(user.id)}
+      title={syncError ?? 'กดเพื่อซิงค์ข้อมูล'}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
+        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-80',
         className,
       )}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon
+        className={cn(
+          'h-3.5 w-3.5',
+          syncStatus === 'pending' && 'animate-spin',
+        )}
+        aria-hidden="true"
+      />
       <span>{label}</span>
-    </span>
+    </button>
   )
 }

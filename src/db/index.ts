@@ -39,10 +39,20 @@ export interface GrabShiftRecord {
   deleted: boolean
 }
 
+export type SyncTableName = 'categories' | 'transactions' | 'grab_shifts'
+
+export interface SyncQueueItem {
+  key: string
+  table_name: SyncTableName
+  record_id: string
+  queued_at: string
+}
+
 class WalletDatabase extends Dexie {
   categories!: Table<CategoryRecord, string>
   transactions!: Table<TransactionRecord, string>
   grab_shifts!: Table<GrabShiftRecord, string>
+  sync_queue!: Table<SyncQueueItem, string>
 
   constructor() {
     super('finfin-wallet-db')
@@ -50,6 +60,12 @@ class WalletDatabase extends Dexie {
       categories: 'id, user_id, type, is_archived, updated_at, deleted',
       transactions: 'id, user_id, category_id, type, date, updated_at, deleted',
       grab_shifts: 'id, user_id, date, updated_at, deleted',
+    })
+    this.version(2).stores({
+      categories: 'id, user_id, type, is_archived, updated_at, deleted',
+      transactions: 'id, user_id, category_id, type, date, updated_at, deleted',
+      grab_shifts: 'id, user_id, date, updated_at, deleted',
+      sync_queue: 'key, table_name, record_id, queued_at',
     })
   }
 }

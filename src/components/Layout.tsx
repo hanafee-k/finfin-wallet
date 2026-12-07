@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   Car,
@@ -9,8 +8,6 @@ import {
   Wallet,
 } from 'lucide-react'
 import { cn } from '../lib/format'
-import { ensureDefaultCategories } from '../db/seed'
-import { useAppStore } from '../store/useAppStore'
 import { SyncBadge } from './SyncBadge'
 
 const NAV_ITEMS = [
@@ -22,20 +19,6 @@ const NAV_ITEMS = [
 ] as const
 
 export function Layout() {
-  const setOnline = useAppStore((s) => s.setOnline)
-
-  useEffect(() => {
-    void ensureDefaultCategories()
-    const handleOnline = () => setOnline(true)
-    const handleOffline = () => setOnline(false)
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [setOnline])
-
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-slate-50 shadow-sm">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
