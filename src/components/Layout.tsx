@@ -9,6 +9,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { cn } from '../lib/format'
+import { ensureDefaultCategories } from '../db/seed'
 import { useAppStore } from '../store/useAppStore'
 import { SyncBadge } from './SyncBadge'
 
@@ -24,6 +25,7 @@ export function Layout() {
   const setOnline = useAppStore((s) => s.setOnline)
 
   useEffect(() => {
+    void ensureDefaultCategories()
     const handleOnline = () => setOnline(true)
     const handleOffline = () => setOnline(false)
     window.addEventListener('online', handleOnline)
