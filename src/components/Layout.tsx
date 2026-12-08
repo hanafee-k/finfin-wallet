@@ -14,7 +14,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'จดบัญชี', Icon: PlusCircle, end: true },
   { to: '/grab', label: 'Grab', Icon: Car, end: false },
   { to: '/summary', label: 'สรุป', Icon: PieChart, end: false },
-  { to: '/categories', label: 'หมวดหมู่', Icon: FolderKanban, end: false },
+  { to: '/categories', label: 'จัดการ', Icon: FolderKanban, end: false },
   { to: '/settings', label: 'ตั้งค่า', Icon: Settings, end: false },
 ] as const
 

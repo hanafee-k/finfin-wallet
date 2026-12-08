@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import {
   db,
+  type AccountRecord,
   type BudgetRecord,
   type CategoryRecord,
   type GrabShiftRecord,
@@ -51,6 +52,7 @@ export function AddPage() {
   const [type, setType] = useState<'expense' | 'income'>('expense')
   const [amount, setAmount] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [accountId, setAccountId] = useState('')
   const [date, setDate] = useState(() => getTodayBangkokISO())
   const [note, setNote] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -95,6 +97,11 @@ export function AddPage() {
     [],
     [] as RecurringRecord[],
   )
+  const accounts = useLiveQuery(
+    () => db.accounts.filter((a) => !a.deleted).toArray(),
+    [],
+    [] as AccountRecord[],
+  )
 
   const selectableCategories = useMemo(
     () =>
@@ -115,6 +122,10 @@ export function AddPage() {
   const categoryMap = useMemo(
     () => new Map(allCategories.map((c) => [c.id, c])),
     [allCategories],
+  )
+  const accountMap = useMemo(
+    () => new Map(accounts.map((a) => [a.id, a])),
+    [accounts],
   )
 
   useEffect(() => {
@@ -189,6 +200,7 @@ export function AddPage() {
     setType(tx.type)
     setAmount(String(tx.amount))
     setCategoryId(tx.category_id)
+    setAccountId(tx.account_id ?? '')
     setDate(tx.date)
     setNote(tx.note)
     setError(null)
@@ -206,6 +218,7 @@ export function AddPage() {
       if (editingId) {
         await updateTransaction(editingId, {
           category_id: categoryId,
+          account_id: accountId || null,
           type,
           amount: parsedAmount,
           date,
@@ -215,6 +228,7 @@ export function AddPage() {
       } else {
         await addTransaction({
           category_id: categoryId,
+          account_id: accountId || null,
           type,
           amount: parsedAmount,
           date,
@@ -539,6 +553,51 @@ export function AddPage() {
               </div>
             </div>
 
+            {accounts.length > 0 && (
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-medium text-slate-600">
+                    บัญชี / กระเป๋า (ไม่บังคับ)
+                  </label>
+                  <Link
+                    to="/categories?tab=accounts"
+                    className="text-[11px] font-medium text-emerald-700 hover:underline"
+                  >
+                    ยอดคงเหลือ
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAccountId('')}
+                    className={cn(
+                      'rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                      accountId === ''
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-600',
+                    )}
+                  >
+                    ไม่ระบุ
+                  </button>
+                  {accounts.map((acc) => (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() => setAccountId(acc.id)}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                        accountId === acc.id
+                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                          : 'border-slate-200 bg-white text-slate-700',
+                      )}
+                    >
+                      {acc.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
             {feedback && (
               <p className="text-xs font-medium text-emerald-700">{feedback}</p>
@@ -594,6 +653,9 @@ export function AddPage() {
                           </p>
                           <p className="truncate text-[11px] text-slate-500">
                             {formatThaiDate(tx.date)}
+                            {tx.account_id && accountMap.get(tx.account_id)
+                              ? ` · ${accountMap.get(tx.account_id)?.name}`
+                              : ''}
                             {tx.note ? ` · ${tx.note}` : ''}
                           </p>
                         </div>

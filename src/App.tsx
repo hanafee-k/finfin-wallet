@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { ensureDefaultCategories, LOCAL_USER_ID } from './db/seed'
 import { syncWithSupabase } from './db/sync'
+import { checkAndFireEveningReminder } from './lib/notifications'
 import { isAllowedEmail, isSupabaseConfigured, supabase } from './lib/supabase'
 import { AddPage } from './pages/AddPage'
 import { CategoriesPage } from './pages/CategoriesPage'
@@ -28,12 +29,21 @@ export function App() {
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkAndFireEveningReminder()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    void checkAndFireEveningReminder()
+
     if (!isSupabaseConfigured || !supabase) {
       store.setAuthReady(true)
       void ensureDefaultCategories(LOCAL_USER_ID, false)
       return () => {
         window.removeEventListener('online', handleOnline)
         window.removeEventListener('offline', handleOffline)
+        document.removeEventListener('visibilitychange', handleVisibility)
       }
     }
 
@@ -92,6 +102,7 @@ export function App() {
       authListener.subscription.unsubscribe()
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [])
 

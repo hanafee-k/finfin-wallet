@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import type {
+  AccountRecord,
   BudgetRecord,
   CategoryRecord,
+  GoalRecord,
   GrabShiftRecord,
   RecurringRecord,
   TransactionRecord,
 } from '../db'
 import {
   buildRecurringTransactionDate,
+  computeAccountBalances,
   computeBudgetStatuses,
+  computeGoalProgress,
   computeGrabDailyProgress,
   computeGrabShift,
   computeGrabSummary,
   computeGrabWeekdayStats,
   computeMonthlySummary,
   computeRecurringInstanceUuid,
+  computeYearlySummary,
   countGrabGoalDays,
   findDueRecurringItems,
   GRAB_EXPENSE_CATEGORY_ID,
@@ -378,5 +383,54 @@ describe('Phase 2: budgets, Grab goal & weekday stats, recurring', () => {
       '2026-12-08',
     )
     expect(dueAfterPost).toHaveLength(0)
+  })
+})
+
+describe('Phase 3: accounts, goals, and yearly summary', () => {
+  it('computes current account balances accurately', () => {
+    const accounts: AccountRecord[] = [
+      { ...baseMeta, id: 'a1', name: 'เงินสด', type: 'cash', initial_balance: 1000 },
+      { ...baseMeta, id: 'a2', name: 'ธนาคาร', type: 'bank', initial_balance: 5000 },
+    ]
+    const txs: TransactionRecord[] = [
+      { ...baseMeta, id: 't1', category_id: 'c1', account_id: 'a1', type: 'expense', amount: 250.5, date: '2026-12-01', note: '' },
+      { ...baseMeta, id: 't2', category_id: 'c2', account_id: 'a2', type: 'income', amount: 1500, date: '2026-12-02', note: '' },
+    ]
+    const balances = computeAccountBalances(accounts, txs)
+    expect(balances[0].currentBalance).toBe(749.5)
+    expect(balances[1].currentBalance).toBe(6500)
+  })
+
+  it('computes saving goal progress and completion', () => {
+    const goal: GoalRecord = {
+      ...baseMeta,
+      id: 'goal1',
+      name: 'กองทุนซ่อมรถ',
+      target_amount: 5000,
+      saved_amount: 3500,
+      deadline: '2026-12-31',
+    }
+    expect(computeGoalProgress(goal)).toEqual({
+      percent: 70,
+      remaining: 1500,
+      isCompleted: false,
+    })
+  })
+
+  it('aggregates yearly summary across 12 months including Grab', () => {
+    const txs: TransactionRecord[] = [
+      { ...baseMeta, id: 't1', category_id: 'c1', type: 'income', amount: 10000, date: '2026-01-15', note: '' },
+      { ...baseMeta, id: 't2', category_id: 'c2', type: 'expense', amount: 2500, date: '2026-12-01', note: '' },
+    ]
+    const shifts: GrabShiftRecord[] = [
+      { ...baseMeta, id: 'g1', date: '2026-12-05', fare: 800, tip: 50, bonus: 150, trips: 10, hours: 5, fuel_cost: 200, other_cost: 0, note: '' },
+    ]
+    const yearly = computeYearlySummary(2026, txs, shifts)
+    expect(yearly.months).toHaveLength(12)
+    expect(yearly.totalIncome).toBe(11000)
+    expect(yearly.totalExpense).toBe(2700)
+    expect(yearly.totalBalance).toBe(8300)
+    expect(yearly.grabNetIncome).toBe(800)
+    expect(yearly.grabTrips).toBe(10)
   })
 })

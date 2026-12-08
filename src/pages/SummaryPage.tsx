@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  FileSpreadsheet,
   Trash2,
 } from 'lucide-react'
 import {
@@ -23,8 +24,10 @@ import {
 } from 'recharts'
 import {
   db,
+  type AccountRecord,
   type BudgetRecord,
   type CategoryRecord,
+  type GoalRecord,
   type GrabShiftRecord,
   type TransactionRecord,
 } from '../db'
@@ -33,7 +36,9 @@ import {
   computeBudgetStatuses,
   computeGrabShift,
   computeMonthlySummary,
+  computeYearlySummary,
 } from '../lib/calculations'
+import { buildWalletExcelWorkbook } from '../lib/excel'
 import {
   cn,
   formatBaht,
@@ -41,6 +46,7 @@ import {
   formatThaiMonth,
   getCurrentMonthBangkok,
   shiftYearMonth,
+  toBuddhistYear,
 } from '../lib/format'
 
 function DiffText({ diff, invert = false }: { diff: number; invert?: boolean }) {
@@ -64,11 +70,15 @@ function DiffText({ diff, invert = false }: { diff: number; invert?: boolean }) 
 
 export function SummaryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialTab =
-    searchParams.get('tab') === 'budgets' ? 'budgets' : 'overview'
-  const [tab, setTab] = useState<'overview' | 'budgets'>(initialTab)
+  const paramTab = searchParams.get('tab')
+  const [tab, setTab] = useState<'overview' | 'budgets' | 'yearly'>(
+    paramTab === 'budgets' || paramTab === 'yearly' ? paramTab : 'overview',
+  )
   const [selectedMonth, setSelectedMonth] = useState(() =>
     getCurrentMonthBangkok(),
+  )
+  const [selectedYear, setSelectedYear] = useState(() =>
+    Number(getCurrentMonthBangkok().slice(0, 4)),
   )
   const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(
     null,
@@ -81,14 +91,14 @@ export function SummaryPage() {
 
   useEffect(() => {
     const t = searchParams.get('tab')
-    if (t === 'budgets' || t === 'overview') {
+    if (t === 'budgets' || t === 'overview' || t === 'yearly') {
       setTab(t)
     }
   }, [searchParams])
 
-  function switchTab(next: 'overview' | 'budgets') {
+  function switchTab(next: 'overview' | 'budgets' | 'yearly') {
     setTab(next)
-    setSearchParams(next === 'budgets' ? { tab: 'budgets' } : {}, {
+    setSearchParams(next === 'overview' ? {} : { tab: next }, {
       replace: true,
     })
   }
@@ -97,6 +107,11 @@ export function SummaryPage() {
     () => db.categories.filter((c) => !c.deleted).toArray(),
     [],
     [] as CategoryRecord[],
+  )
+  const accounts = useLiveQuery(
+    () => db.accounts.filter((a) => !a.deleted).toArray(),
+    [],
+    [] as AccountRecord[],
   )
   const transactions = useLiveQuery(
     () => db.transactions.filter((t) => !t.deleted).toArray(),
@@ -112,6 +127,11 @@ export function SummaryPage() {
     () => db.budgets.filter((b) => !b.deleted).toArray(),
     [],
     [] as BudgetRecord[],
+  )
+  const goals = useLiveQuery(
+    () => db.goals.filter((g) => !g.deleted).toArray(),
+    [],
+    [] as GoalRecord[],
   )
 
   const expenseCategories = useMemo(
@@ -133,6 +153,11 @@ export function SummaryPage() {
     () =>
       computeMonthlySummary(selectedMonth, transactions, grabShifts, categories),
     [selectedMonth, transactions, grabShifts, categories],
+  )
+
+  const yearlySummary = useMemo(
+    () => computeYearlySummary(selectedYear, transactions, grabShifts),
+    [selectedYear, transactions, grabShifts],
   )
 
   const budgetStatuses = useMemo(
@@ -179,6 +204,16 @@ export function SummaryPage() {
     [summary],
   )
 
+  const yearlyChartData = useMemo(
+    () =>
+      yearlySummary.months.map((m) => ({
+        name: m.shortLabel,
+        รายรับ: m.totalIncome,
+        รายจ่าย: m.totalExpense,
+      })),
+    [yearlySummary],
+  )
+
   async function handleSaveBudget(e: FormEvent) {
     e.preventDefault()
     setBudgetError(null)
@@ -208,37 +243,84 @@ export function SummaryPage() {
     setBudgetFeedback(`คัดลอกงบจากเดือนก่อนแล้ว ${prevMonthBudgets.length} หมวด`)
   }
 
+  function handleExportExcel() {
+    const bytes = buildWalletExcelWorkbook({
+      year: selectedYear,
+      categories,
+      accounts,
+      transactions,
+      grabShifts,
+      goals,
+    })
+    const safeBytes = new Uint8Array(bytes)
+    const blob = new Blob([safeBytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `finfin-wallet-${toBuddhistYear(selectedYear)}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedMonth((m) => shiftYearMonth(m, -1))
-            setExpandedCategoryId(null)
-          }}
-          className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
-          aria-label="เดือนก่อนหน้า"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <span className="text-sm font-semibold text-slate-900">
-          {formatThaiMonth(selectedMonth)}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedMonth((m) => shiftYearMonth(m, 1))
-            setExpandedCategoryId(null)
-          }}
-          className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
-          aria-label="เดือนถัดไป"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-      </div>
+      {tab !== 'yearly' ? (
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMonth((m) => shiftYearMonth(m, -1))
+              setExpandedCategoryId(null)
+            }}
+            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="เดือนก่อนหน้า"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <span className="text-sm font-semibold text-slate-900">
+            {formatThaiMonth(selectedMonth)}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMonth((m) => shiftYearMonth(m, 1))
+              setExpandedCategoryId(null)
+            }}
+            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="เดือนถัดไป"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSelectedYear((y) => y - 1)}
+            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="ปีก่อนหน้า"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <span className="text-sm font-semibold text-slate-900">
+            ปี พ.ศ. {toBuddhistYear(selectedYear)} ({selectedYear})
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedYear((y) => y + 1)}
+            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="ปีถัดไป"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+      )}
 
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-200/70 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-200/70 p-1">
         <button
           type="button"
           onClick={() => switchTab('overview')}
@@ -249,13 +331,13 @@ export function SummaryPage() {
               : 'text-slate-600',
           )}
         >
-          ภาพรวม &amp; กราฟ
+          รายเดือน
         </button>
         <button
           type="button"
           onClick={() => switchTab('budgets')}
           className={cn(
-            'inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
+            'inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-colors',
             tab === 'budgets'
               ? 'bg-white text-slate-900 shadow-sm'
               : 'text-slate-600',
@@ -268,9 +350,21 @@ export function SummaryPage() {
             </span>
           )}
         </button>
+        <button
+          type="button"
+          onClick={() => switchTab('yearly')}
+          className={cn(
+            'rounded-xl py-2 text-xs font-semibold transition-colors',
+            tab === 'yearly'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600',
+          )}
+        >
+          ทั้งปี &amp; Excel
+        </button>
       </div>
 
-      {alertBudgets.length > 0 && (
+      {tab !== 'yearly' && alertBudgets.length > 0 && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 shadow-sm">
           <AlertTriangle
             className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
@@ -292,7 +386,7 @@ export function SummaryPage() {
         </div>
       )}
 
-      {tab === 'overview' ? (
+      {tab === 'overview' && (
         <>
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
@@ -510,7 +604,9 @@ export function SummaryPage() {
             </div>
           </div>
         </>
-      ) : (
+      )}
+
+      {tab === 'budgets' && (
         <>
           <form
             onSubmit={handleSaveBudget}
@@ -673,6 +769,110 @@ export function SummaryPage() {
                 })}
               </ul>
             )}
+          </div>
+        </>
+      )}
+
+      {tab === 'yearly' && (
+        <>
+          <div className="space-y-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-emerald-100">
+                เงินเหลือทั้งปี พ.ศ. {toBuddhistYear(selectedYear)}
+              </span>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                ส่งออก Excel
+              </button>
+            </div>
+            <p className="text-2xl font-bold">
+              {formatBaht(yearlySummary.totalBalance)}
+            </p>
+            <div className="grid grid-cols-3 gap-2 border-t border-white/20 pt-2.5 text-xs">
+              <div>
+                <span className="text-[11px] text-emerald-100">รายรับทั้งปี</span>
+                <p className="font-bold">
+                  {formatBaht(yearlySummary.totalIncome)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[11px] text-emerald-100">รายจ่ายทั้งปี</span>
+                <p className="font-bold">
+                  {formatBaht(yearlySummary.totalExpense)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[11px] text-emerald-100">สุทธิ Grab</span>
+                <p className="font-bold">
+                  {formatBaht(yearlySummary.grabNetIncome)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-slate-900">
+              กราฟรายรับ-รายจ่าย 12 เดือน
+            </h2>
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={yearlyChartData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 10 }} width={44} />
+                  <Tooltip
+                    formatter={(value) => formatBaht(Number(value ?? 0))}
+                  />
+                  <Bar dataKey="รายรับ" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="รายจ่าย" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-900">
+              ตารางรายเดือนทั้งปี
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-[11px] text-slate-500">
+                    <th className="py-1.5">เดือน</th>
+                    <th className="py-1.5 text-right">รายรับ</th>
+                    <th className="py-1.5 text-right">รายจ่าย</th>
+                    <th className="py-1.5 text-right">คงเหลือ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {yearlySummary.months.map((m) => (
+                    <tr key={m.month}>
+                      <td className="py-2 font-medium text-slate-700">
+                        {m.shortLabel}
+                      </td>
+                      <td className="py-2 text-right text-emerald-700">
+                        {formatBaht(m.totalIncome)}
+                      </td>
+                      <td className="py-2 text-right text-rose-600">
+                        {formatBaht(m.totalExpense)}
+                      </td>
+                      <td
+                        className={cn(
+                          'py-2 text-right font-semibold',
+                          m.balance >= 0 ? 'text-slate-900' : 'text-rose-600',
+                        )}
+                      >
+                        {formatBaht(m.balance)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}

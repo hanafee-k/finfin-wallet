@@ -1,4 +1,4 @@
--- กระเป๋าตัง (finfin-wallet) — Supabase PostgreSQL Schema & RLS (ช่วงที่ 1 + ช่วงที่ 2)
+-- กระเป๋าตัง (finfin-wallet) — Supabase PostgreSQL Schema & RLS (ช่วงที่ 1 + 2 + 3)
 -- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor (รันซ้ำได้ปลอดภัย)
 
 -- 1. ตารางหมวดหมู่
@@ -13,11 +13,23 @@ create table if not exists public.categories (
   deleted boolean not null default false
 );
 
--- 2. ตารางรายรับ-รายจ่าย
+-- 2. ตารางบัญชี/กระเป๋า (ช่วงที่ 3)
+create table if not exists public.accounts (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  type text not null check (type in ('cash', 'bank', 'ewallet')),
+  initial_balance numeric(12, 2) not null default 0,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false
+);
+
+-- 3. ตารางรายรับ-รายจ่าย
 create table if not exists public.transactions (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   category_id uuid not null references public.categories(id),
+  account_id uuid references public.accounts(id),
   type text not null check (type in ('income', 'expense')),
   amount numeric(12, 2) not null check (amount > 0),
   date date not null,
@@ -26,7 +38,10 @@ create table if not exists public.transactions (
   deleted boolean not null default false
 );
 
--- 3. ตารางรายได้ขับ Grab รายวัน
+alter table public.transactions
+  add column if not exists account_id uuid references public.accounts(id);
+
+-- 4. ตารางรายได้ขับ Grab รายวัน
 create table if not exists public.grab_shifts (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -43,7 +58,7 @@ create table if not exists public.grab_shifts (
   deleted boolean not null default false
 );
 
--- 4. ตารางงบประมาณรายหมวด (ช่วงที่ 2)
+-- 5. ตารางงบประมาณรายหมวด (ช่วงที่ 2)
 create table if not exists public.budgets (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -54,7 +69,7 @@ create table if not exists public.budgets (
   deleted boolean not null default false
 );
 
--- 5. ตารางรายการประจำ (ช่วงที่ 2)
+-- 6. ตารางรายการประจำ (ช่วงที่ 2)
 create table if not exists public.recurring (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -67,9 +82,24 @@ create table if not exists public.recurring (
   deleted boolean not null default false
 );
 
+-- 7. ตารางเป้าหมายการออม + กองทุนซ่อมรถ (ช่วงที่ 3)
+create table if not exists public.goals (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  target_amount numeric(12, 2) not null check (target_amount > 0),
+  saved_amount numeric(12, 2) not null default 0 check (saved_amount >= 0),
+  deadline date,
+  updated_at timestamptz not null default now(),
+  deleted boolean not null default false
+);
+
 -- ดัชนีช่วยให้ซิงค์ข้อมูลตาม user_id และ updated_at ได้เร็ว
 create index if not exists idx_categories_user_updated
   on public.categories (user_id, updated_at);
+
+create index if not exists idx_accounts_user_updated
+  on public.accounts (user_id, updated_at);
 
 create index if not exists idx_transactions_user_updated
   on public.transactions (user_id, updated_at);
@@ -83,16 +113,27 @@ create index if not exists idx_budgets_user_updated
 create index if not exists idx_recurring_user_updated
   on public.recurring (user_id, updated_at);
 
+create index if not exists idx_goals_user_updated
+  on public.goals (user_id, updated_at);
+
 -- เปิด Row Level Security (RLS) ทุกตาราง
 alter table public.categories enable row level security;
+alter table public.accounts enable row level security;
 alter table public.transactions enable row level security;
 alter table public.grab_shifts enable row level security;
 alter table public.budgets enable row level security;
 alter table public.recurring enable row level security;
+alter table public.goals enable row level security;
 
 -- นโยบายให้ผู้ใช้เข้าถึงเฉพาะแถวของตัวเอง
 drop policy if exists "own rows" on public.categories;
 create policy "own rows" on public.categories
+  for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists "own rows" on public.accounts;
+create policy "own rows" on public.accounts
   for all
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
@@ -121,6 +162,12 @@ create policy "own rows" on public.recurring
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists "own rows" on public.goals;
+create policy "own rows" on public.goals
+  for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
 -- ฟังก์ชันสำหรับลบบัญชีและข้อมูลทั้งหมดของผู้ใช้ที่ล็อกอินอยู่
 create or replace function public.delete_my_account_data()
 returns void
@@ -139,6 +186,8 @@ begin
   delete from public.grab_shifts where user_id = v_uid;
   delete from public.budgets where user_id = v_uid;
   delete from public.recurring where user_id = v_uid;
+  delete from public.goals where user_id = v_uid;
+  delete from public.accounts where user_id = v_uid;
   delete from public.categories where user_id = v_uid;
   delete from auth.users where id = v_uid;
 end;

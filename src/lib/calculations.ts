@@ -1,6 +1,8 @@
 import type {
+  AccountRecord,
   BudgetRecord,
   CategoryRecord,
+  GoalRecord,
   GrabShiftRecord,
   RecurringRecord,
   TransactionRecord,
@@ -644,4 +646,191 @@ export function findDueRecurringItems(
   }
 
   return due.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+export interface AccountBalanceItem {
+  account: AccountRecord
+  income: number
+  expense: number
+  currentBalance: number
+}
+
+export function computeAccountBalances(
+  accounts: readonly AccountRecord[],
+  transactions: readonly TransactionRecord[],
+): AccountBalanceItem[] {
+  const incomeSatangByAcc = new Map<string, number>()
+  const expenseSatangByAcc = new Map<string, number>()
+
+  for (const tx of transactions) {
+    if (tx.deleted || !tx.account_id) continue
+    const satang = toSatang(tx.amount)
+    if (tx.type === 'income') {
+      incomeSatangByAcc.set(
+        tx.account_id,
+        (incomeSatangByAcc.get(tx.account_id) ?? 0) + satang,
+      )
+    } else {
+      expenseSatangByAcc.set(
+        tx.account_id,
+        (expenseSatangByAcc.get(tx.account_id) ?? 0) + satang,
+      )
+    }
+  }
+
+  return accounts
+    .filter((a) => !a.deleted)
+    .map((account) => {
+      const initSatang = toSatang(account.initial_balance)
+      const inSatang = incomeSatangByAcc.get(account.id) ?? 0
+      const outSatang = expenseSatangByAcc.get(account.id) ?? 0
+      return {
+        account,
+        income: fromSatang(inSatang),
+        expense: fromSatang(outSatang),
+        currentBalance: fromSatang(initSatang + inSatang - outSatang),
+      }
+    })
+}
+
+export interface GoalProgressInfo {
+  percent: number
+  remaining: number
+  isCompleted: boolean
+}
+
+export function computeGoalProgress(
+  goal: Pick<GoalRecord, 'target_amount' | 'saved_amount'>,
+): GoalProgressInfo {
+  const targetSatang = toSatang(Math.max(0, goal.target_amount))
+  const savedSatang = toSatang(Math.max(0, goal.saved_amount))
+  const percent =
+    targetSatang > 0
+      ? Math.min(100, Math.round((savedSatang / targetSatang) * 1000) / 10)
+      : 0
+  return {
+    percent,
+    remaining: fromSatang(Math.max(0, targetSatang - savedSatang)),
+    isCompleted: targetSatang > 0 && savedSatang >= targetSatang,
+  }
+}
+
+export interface YearlyMonthRow {
+  month: string
+  shortLabel: string
+  txIncome: number
+  grabIncome: number
+  totalIncome: number
+  txExpense: number
+  grabCost: number
+  totalExpense: number
+  balance: number
+}
+
+export interface YearlySummaryResult {
+  year: number
+  totalIncome: number
+  totalExpense: number
+  totalBalance: number
+  grabGrossIncome: number
+  grabCostExpense: number
+  grabNetIncome: number
+  grabTrips: number
+  grabHours: number
+  months: YearlyMonthRow[]
+}
+
+const SHORT_MONTH_LABELS = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
+] as const
+
+export function computeYearlySummary(
+  year: number,
+  transactions: readonly TransactionRecord[],
+  grabShifts: readonly GrabShiftRecord[],
+): YearlySummaryResult {
+  const yearPrefix = `${year}-`
+  const monthBuckets = Array.from({ length: 12 }, () => ({
+    txIncomeSatang: 0,
+    txExpenseSatang: 0,
+    grabIncomeSatang: 0,
+    grabCostSatang: 0,
+  }))
+
+  let grabTrips = 0
+  let grabHours = 0
+
+  for (const tx of transactions) {
+    if (tx.deleted || !tx.date.startsWith(yearPrefix)) continue
+    const mIdx = Number(tx.date.slice(5, 7)) - 1
+    if (mIdx < 0 || mIdx > 11) continue
+    const satang = toSatang(tx.amount)
+    if (tx.type === 'income') {
+      monthBuckets[mIdx].txIncomeSatang += satang
+    } else {
+      monthBuckets[mIdx].txExpenseSatang += satang
+    }
+  }
+
+  for (const shift of grabShifts) {
+    if (shift.deleted || !shift.date.startsWith(yearPrefix)) continue
+    const mIdx = Number(shift.date.slice(5, 7)) - 1
+    if (mIdx < 0 || mIdx > 11) continue
+    monthBuckets[mIdx].grabIncomeSatang +=
+      toSatang(shift.fare) + toSatang(shift.tip) + toSatang(shift.bonus)
+    monthBuckets[mIdx].grabCostSatang +=
+      toSatang(shift.fuel_cost) + toSatang(shift.other_cost)
+    grabTrips += shift.trips
+    grabHours += shift.hours
+  }
+
+  let totalIncomeSatang = 0
+  let totalExpenseSatang = 0
+  let grabGrossSatang = 0
+  let grabCostSatang = 0
+
+  const months: YearlyMonthRow[] = monthBuckets.map((b, idx) => {
+    const incSatang = b.txIncomeSatang + b.grabIncomeSatang
+    const expSatang = b.txExpenseSatang + b.grabCostSatang
+    totalIncomeSatang += incSatang
+    totalExpenseSatang += expSatang
+    grabGrossSatang += b.grabIncomeSatang
+    grabCostSatang += b.grabCostSatang
+
+    return {
+      month: `${year}-${String(idx + 1).padStart(2, '0')}`,
+      shortLabel: SHORT_MONTH_LABELS[idx],
+      txIncome: fromSatang(b.txIncomeSatang),
+      grabIncome: fromSatang(b.grabIncomeSatang),
+      totalIncome: fromSatang(incSatang),
+      txExpense: fromSatang(b.txExpenseSatang),
+      grabCost: fromSatang(b.grabCostSatang),
+      totalExpense: fromSatang(expSatang),
+      balance: fromSatang(incSatang - expSatang),
+    }
+  })
+
+  return {
+    year,
+    totalIncome: fromSatang(totalIncomeSatang),
+    totalExpense: fromSatang(totalExpenseSatang),
+    totalBalance: fromSatang(totalIncomeSatang - totalExpenseSatang),
+    grabGrossIncome: fromSatang(grabGrossSatang),
+    grabCostExpense: fromSatang(grabCostSatang),
+    grabNetIncome: fromSatang(grabGrossSatang - grabCostSatang),
+    grabTrips,
+    grabHours: Math.round(grabHours * 100) / 100,
+    months,
+  }
 }

@@ -1,7 +1,10 @@
 import {
   db,
+  type AccountRecord,
+  type AccountType,
   type BudgetRecord,
   type CategoryRecord,
+  type GoalRecord,
   type GrabShiftRecord,
   type RecurringRecord,
   type SyncTableName,
@@ -26,6 +29,7 @@ async function markChanged(table: SyncTableName, recordId: string) {
 
 export interface TransactionInput {
   category_id: string
+  account_id?: string | null
   type: 'income' | 'expense'
   amount: number
   date: string
@@ -52,6 +56,7 @@ export async function addTransaction(
     id: crypto.randomUUID(),
     user_id: userId,
     category_id: input.category_id,
+    account_id: input.account_id ? input.account_id : null,
     type: input.type,
     amount: roundMoney(input.amount),
     date: input.date,
@@ -73,6 +78,7 @@ export async function updateTransaction(
 
   await db.transactions.update(id, {
     category_id: input.category_id,
+    account_id: input.account_id ? input.account_id : null,
     type: input.type,
     amount: roundMoney(input.amount),
     date: input.date,
@@ -430,18 +436,181 @@ export async function postDueRecurringItems(
   return toCreate.length
 }
 
+export interface AccountInput {
+  name: string
+  type: AccountType
+  initial_balance: number
+}
+
+export async function addAccount(
+  input: AccountInput,
+  userId: string = getActiveUserId(),
+): Promise<AccountRecord> {
+  if (!input.name.trim()) throw new Error('กรุณากรอกชื่อบัญชี/กระเป๋า')
+  if (!Number.isFinite(input.initial_balance)) {
+    throw new Error('ยอดเงินตั้งต้นไม่ถูกต้อง')
+  }
+  const record: AccountRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: input.name.trim(),
+    type: input.type,
+    initial_balance: roundMoney(input.initial_balance),
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.accounts.add(record)
+  await markChanged('accounts', record.id)
+  return record
+}
+
+export async function updateAccount(
+  id: string,
+  input: Partial<AccountInput>,
+): Promise<void> {
+  if (input.name !== undefined && !input.name.trim()) {
+    throw new Error('กรุณากรอกชื่อบัญชี/กระเป๋า')
+  }
+  await db.accounts.update(id, {
+    ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+    ...(input.type !== undefined ? { type: input.type } : {}),
+    ...(input.initial_balance !== undefined
+      ? { initial_balance: roundMoney(input.initial_balance) }
+      : {}),
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('accounts', id)
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  await db.accounts.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('accounts', id)
+}
+
+export async function seedStarterAccounts(
+  userId: string = getActiveUserId(),
+): Promise<void> {
+  const existing = await db.accounts.filter((a) => !a.deleted).count()
+  if (existing > 0) return
+
+  const now = new Date().toISOString()
+  const templates: AccountInput[] = [
+    { name: 'เงินสด', type: 'cash', initial_balance: 0 },
+    { name: 'บัญชีธนาคาร', type: 'bank', initial_balance: 0 },
+    { name: 'e-Wallet', type: 'ewallet', initial_balance: 0 },
+  ]
+  const records: AccountRecord[] = templates.map((t) => ({
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: t.name,
+    type: t.type,
+    initial_balance: 0,
+    updated_at: now,
+    deleted: false,
+  }))
+  await db.transaction('rw', db.accounts, db.sync_queue, async () => {
+    await db.accounts.bulkAdd(records)
+    await db.sync_queue.bulkPut(
+      records.map((r) => ({
+        key: `accounts:${r.id}`,
+        table_name: 'accounts' as const,
+        record_id: r.id,
+        queued_at: now,
+      })),
+    )
+  })
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+}
+
+export interface GoalInput {
+  name: string
+  target_amount: number
+  saved_amount: number
+  deadline: string | null
+}
+
+export async function addGoal(
+  input: GoalInput,
+  userId: string = getActiveUserId(),
+): Promise<GoalRecord> {
+  if (!input.name.trim()) throw new Error('กรุณากรอกชื่อเป้าหมาย')
+  if (!Number.isFinite(input.target_amount) || input.target_amount <= 0) {
+    throw new Error('เป้าหมายต้องมากกว่า 0')
+  }
+  if (!Number.isFinite(input.saved_amount) || input.saved_amount < 0) {
+    throw new Error('ยอดที่ออมแล้วต้องไม่ติดลบ')
+  }
+  if (input.deadline && !isValidISODate(input.deadline)) {
+    throw new Error('วันที่เป้าหมายไม่ถูกต้อง')
+  }
+
+  const record: GoalRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: input.name.trim(),
+    target_amount: roundMoney(input.target_amount),
+    saved_amount: roundMoney(input.saved_amount),
+    deadline: input.deadline || null,
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.goals.add(record)
+  await markChanged('goals', record.id)
+  return record
+}
+
+export async function depositToGoal(
+  id: string,
+  addAmount: number,
+): Promise<{ completedNow: boolean }> {
+  if (!Number.isFinite(addAmount) || addAmount <= 0) {
+    throw new Error('จำนวนเงินที่เพิ่มต้องมากกว่า 0')
+  }
+  const existing = await db.goals.get(id)
+  if (!existing) throw new Error('ไม่พบเป้าหมายนี้')
+
+  const wasCompleted = existing.saved_amount >= existing.target_amount
+  const nextSaved = roundMoney(existing.saved_amount + addAmount)
+  await db.goals.update(id, {
+    saved_amount: nextSaved,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('goals', id)
+  return { completedNow: !wasCompleted && nextSaved >= existing.target_amount }
+}
+
+export async function deleteGoal(id: string): Promise<void> {
+  await db.goals.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('goals', id)
+}
+
 export async function importJsonBackupToDb(payload: {
   categories: CategoryRecord[]
+  accounts?: AccountRecord[]
   transactions: TransactionRecord[]
   grab_shifts: GrabShiftRecord[]
   budgets?: BudgetRecord[]
   recurring?: RecurringRecord[]
+  goals?: GoalRecord[]
 }): Promise<{ categories: number; transactions: number; grabShifts: number }> {
   const activeUserId = getActiveUserId()
   const now = new Date().toISOString()
 
   const cats = payload.categories.map((c) => ({
     ...c,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const accs = (payload.accounts ?? []).map((a) => ({
+    ...a,
     user_id: activeUserId,
     updated_at: now,
   }))
@@ -465,15 +634,22 @@ export async function importJsonBackupToDb(payload: {
     user_id: activeUserId,
     updated_at: now,
   }))
+  const goals = (payload.goals ?? []).map((g) => ({
+    ...g,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
 
   await db.transaction(
     'rw',
     [
       db.categories,
+      db.accounts,
       db.transactions,
       db.grab_shifts,
       db.budgets,
       db.recurring,
+      db.goals,
       db.sync_queue,
     ],
     async () => {
@@ -484,6 +660,17 @@ export async function importJsonBackupToDb(payload: {
             key: `categories:${c.id}`,
             table_name: 'categories' as const,
             record_id: c.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (accs.length > 0) {
+        await db.accounts.bulkPut(accs)
+        await db.sync_queue.bulkPut(
+          accs.map((a) => ({
+            key: `accounts:${a.id}`,
+            table_name: 'accounts' as const,
+            record_id: a.id,
             queued_at: now,
           })),
         )
@@ -528,6 +715,17 @@ export async function importJsonBackupToDb(payload: {
             key: `recurring:${r.id}`,
             table_name: 'recurring' as const,
             record_id: r.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (goals.length > 0) {
+        await db.goals.bulkPut(goals)
+        await db.sync_queue.bulkPut(
+          goals.map((g) => ({
+            key: `goals:${g.id}`,
+            table_name: 'goals' as const,
+            record_id: g.id,
             queued_at: now,
           })),
         )

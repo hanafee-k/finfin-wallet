@@ -1,7 +1,9 @@
 import {
   db,
+  type AccountRecord,
   type BudgetRecord,
   type CategoryRecord,
+  type GoalRecord,
   type GrabShiftRecord,
   type RecurringRecord,
   type SyncTableName,
@@ -78,6 +80,22 @@ export function normalizeRemoteCategory(
   }
 }
 
+export function normalizeRemoteAccount(
+  row: Record<string, unknown>,
+): AccountRecord {
+  const type =
+    row.type === 'bank' || row.type === 'ewallet' ? row.type : 'cash'
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    name: String(row.name ?? ''),
+    type,
+    initial_balance: roundMoney(Number(row.initial_balance ?? 0)),
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
 export function normalizeRemoteTransaction(
   row: Record<string, unknown>,
 ): TransactionRecord {
@@ -85,6 +103,7 @@ export function normalizeRemoteTransaction(
     id: String(row.id),
     user_id: String(row.user_id),
     category_id: String(row.category_id),
+    account_id: row.account_id ? String(row.account_id) : null,
     type: row.type === 'income' ? 'income' : 'expense',
     amount: roundMoney(Number(row.amount ?? 0)),
     date: String(row.date),
@@ -144,6 +163,19 @@ export function normalizeRemoteRecurring(
   }
 }
 
+export function normalizeRemoteGoal(row: Record<string, unknown>): GoalRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    name: String(row.name ?? ''),
+    target_amount: roundMoney(Number(row.target_amount ?? 0)),
+    saved_amount: roundMoney(Number(row.saved_amount ?? 0)),
+    deadline: row.deadline ? String(row.deadline) : null,
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
 export async function enqueueSyncChange(
   table: SyncTableName,
   recordId: string,
@@ -159,21 +191,32 @@ export async function enqueueSyncChange(
 async function migrateLocalRecordsToUser(userId: string): Promise<void> {
   const now = new Date().toISOString()
 
-  const [localCats, localTxs, localShifts, localBudgets, localRecurring] =
-    await Promise.all([
-      db.categories.where('user_id').equals(LOCAL_USER_ID).toArray(),
-      db.transactions.where('user_id').equals(LOCAL_USER_ID).toArray(),
-      db.grab_shifts.where('user_id').equals(LOCAL_USER_ID).toArray(),
-      db.budgets.where('user_id').equals(LOCAL_USER_ID).toArray(),
-      db.recurring.where('user_id').equals(LOCAL_USER_ID).toArray(),
-    ])
+  const [
+    localCats,
+    localAccs,
+    localTxs,
+    localShifts,
+    localBudgets,
+    localRecurring,
+    localGoals,
+  ] = await Promise.all([
+    db.categories.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.accounts.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.transactions.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.grab_shifts.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.budgets.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.recurring.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.goals.where('user_id').equals(LOCAL_USER_ID).toArray(),
+  ])
 
   if (
     localCats.length === 0 &&
+    localAccs.length === 0 &&
     localTxs.length === 0 &&
     localShifts.length === 0 &&
     localBudgets.length === 0 &&
-    localRecurring.length === 0
+    localRecurring.length === 0 &&
+    localGoals.length === 0
   ) {
     return
   }
@@ -182,10 +225,12 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
     'rw',
     [
       db.categories,
+      db.accounts,
       db.transactions,
       db.grab_shifts,
       db.budgets,
       db.recurring,
+      db.goals,
       db.sync_queue,
     ],
     async () => {
@@ -201,6 +246,22 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
             key: `categories:${c.id}`,
             table_name: 'categories' as const,
             record_id: c.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (localAccs.length > 0) {
+        const updated = localAccs.map((a) => ({
+          ...a,
+          user_id: userId,
+          updated_at: now,
+        }))
+        await db.accounts.bulkPut(updated)
+        await db.sync_queue.bulkPut(
+          updated.map((a) => ({
+            key: `accounts:${a.id}`,
+            table_name: 'accounts' as const,
+            record_id: a.id,
             queued_at: now,
           })),
         )
@@ -269,6 +330,22 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
           })),
         )
       }
+      if (localGoals.length > 0) {
+        const updated = localGoals.map((g) => ({
+          ...g,
+          user_id: userId,
+          updated_at: now,
+        }))
+        await db.goals.bulkPut(updated)
+        await db.sync_queue.bulkPut(
+          updated.map((g) => ({
+            key: `goals:${g.id}`,
+            table_name: 'goals' as const,
+            record_id: g.id,
+            queued_at: now,
+          })),
+        )
+      }
     },
   )
 }
@@ -287,6 +364,29 @@ async function ensureRemoteParentCategories(
     .from('categories')
     .upsert(
       parentCats.map((c) => ({ ...c, user_id: userId })),
+      { onConflict: 'id' },
+    )
+  if (error) throw error
+}
+
+async function ensureRemoteParentAccounts(
+  accountIds: string[],
+  userId: string,
+): Promise<void> {
+  if (!supabase || accountIds.length === 0) return
+  const uniqueIds = Array.from(new Set(accountIds))
+  const parentAccs = (await db.accounts.bulkGet(uniqueIds)).filter(
+    (r): r is AccountRecord => Boolean(r),
+  )
+  if (parentAccs.length === 0) return
+  const { error } = await supabase
+    .from('accounts')
+    .upsert(
+      parentAccs.map((a) => ({
+        ...a,
+        user_id: userId,
+        initial_balance: roundMoney(a.initial_balance),
+      })),
       { onConflict: 'id' },
     )
   if (error) throw error
@@ -321,16 +421,18 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       await migrateLocalRecordsToUser(userId)
 
       // 1. Push queued local changes in foreign-key order:
-      // categories -> transactions -> budgets -> recurring -> grab_shifts
+      // categories & accounts -> transactions -> budgets -> recurring -> grab_shifts -> goals
       const queueItems = await db.sync_queue.toArray()
       const idsFor = (table: SyncTableName) =>
         queueItems.filter((q) => q.table_name === table).map((q) => q.record_id)
 
       const catIds = idsFor('categories')
+      const accIds = idsFor('accounts')
       const txIds = idsFor('transactions')
       const budgetIds = idsFor('budgets')
       const recurringIds = idsFor('recurring')
       const shiftIds = idsFor('grab_shifts')
+      const goalIds = idsFor('goals')
 
       if (catIds.length > 0) {
         const rows = (await db.categories.bulkGet(catIds)).filter(
@@ -347,6 +449,23 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         }
       }
 
+      if (accIds.length > 0) {
+        const rows = (await db.accounts.bulkGet(accIds)).filter(
+          (r): r is AccountRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          const { error } = await supabase.from('accounts').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              initial_balance: roundMoney(r.initial_balance),
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
       if (txIds.length > 0) {
         const rows = (await db.transactions.bulkGet(txIds)).filter(
           (r): r is TransactionRecord => Boolean(r),
@@ -356,10 +475,17 @@ export async function syncWithSupabase(userId: string): Promise<void> {
             rows.map((r) => r.category_id),
             userId,
           )
+          await ensureRemoteParentAccounts(
+            rows
+              .map((r) => r.account_id)
+              .filter((id): id is string => Boolean(id)),
+            userId,
+          )
           const { error } = await supabase.from('transactions').upsert(
             rows.map((r) => ({
               ...r,
               user_id: userId,
+              account_id: r.account_id ?? null,
               amount: roundMoney(r.amount),
             })),
             { onConflict: 'id' },
@@ -434,6 +560,25 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         }
       }
 
+      if (goalIds.length > 0) {
+        const rows = (await db.goals.bulkGet(goalIds)).filter(
+          (r): r is GoalRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          const { error } = await supabase.from('goals').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              target_amount: roundMoney(r.target_amount),
+              saved_amount: roundMoney(r.saved_amount),
+              deadline: r.deadline ?? null,
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
       if (queueItems.length > 0) {
         await db.sync_queue.bulkDelete(queueItems.map((q) => q.key))
       }
@@ -445,6 +590,7 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         .from('categories')
         .select('*')
         .eq('user_id', userId)
+      let accQuery = supabase.from('accounts').select('*').eq('user_id', userId)
       let txQuery = supabase
         .from('transactions')
         .select('*')
@@ -461,48 +607,74 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         .from('recurring')
         .select('*')
         .eq('user_id', userId)
+      let goalQuery = supabase.from('goals').select('*').eq('user_id', userId)
 
       if (since) {
         catQuery = catQuery.gte('updated_at', since)
+        accQuery = accQuery.gte('updated_at', since)
         txQuery = txQuery.gte('updated_at', since)
         shiftQuery = shiftQuery.gte('updated_at', since)
         budgetQuery = budgetQuery.gte('updated_at', since)
         recurringQuery = recurringQuery.gte('updated_at', since)
+        goalQuery = goalQuery.gte('updated_at', since)
       }
 
-      const [catRes, txRes, shiftRes, budgetRes, recurringRes] =
-        await Promise.all([
-          catQuery,
-          txQuery,
-          shiftQuery,
-          budgetQuery,
-          recurringQuery,
-        ])
+      const [
+        catRes,
+        accRes,
+        txRes,
+        shiftRes,
+        budgetRes,
+        recurringRes,
+        goalRes,
+      ] = await Promise.all([
+        catQuery,
+        accQuery,
+        txQuery,
+        shiftQuery,
+        budgetQuery,
+        recurringQuery,
+        goalQuery,
+      ])
 
       if (catRes.error) throw catRes.error
+      if (accRes.error) throw accRes.error
       if (txRes.error) throw txRes.error
       if (shiftRes.error) throw shiftRes.error
       if (budgetRes.error) throw budgetRes.error
       if (recurringRes.error) throw recurringRes.error
+      if (goalRes.error) throw goalRes.error
 
       const remoteCats = (catRes.data ?? []).map(normalizeRemoteCategory)
+      const remoteAccs = (accRes.data ?? []).map(normalizeRemoteAccount)
       const remoteTxs = (txRes.data ?? []).map(normalizeRemoteTransaction)
       const remoteShifts = (shiftRes.data ?? []).map(normalizeRemoteGrabShift)
       const remoteBudgets = (budgetRes.data ?? []).map(normalizeRemoteBudget)
       const remoteRecurring = (recurringRes.data ?? []).map(
         normalizeRemoteRecurring,
       )
+      const remoteGoals = (goalRes.data ?? []).map(normalizeRemoteGoal)
 
-      const [localCats, localTxs, localShifts, localBudgets, localRecurring] =
-        await Promise.all([
-          db.categories.toArray(),
-          db.transactions.toArray(),
-          db.grab_shifts.toArray(),
-          db.budgets.toArray(),
-          db.recurring.toArray(),
-        ])
+      const [
+        localCats,
+        localAccs,
+        localTxs,
+        localShifts,
+        localBudgets,
+        localRecurring,
+        localGoals,
+      ] = await Promise.all([
+        db.categories.toArray(),
+        db.accounts.toArray(),
+        db.transactions.toArray(),
+        db.grab_shifts.toArray(),
+        db.budgets.toArray(),
+        db.recurring.toArray(),
+        db.goals.toArray(),
+      ])
 
       const catWinners = resolveMergeWinners(localCats, remoteCats)
+      const accWinners = resolveMergeWinners(localAccs, remoteAccs)
       const txWinners = resolveMergeWinners(localTxs, remoteTxs)
       const shiftWinners = resolveMergeWinners(localShifts, remoteShifts)
       const budgetWinners = resolveMergeWinners(localBudgets, remoteBudgets)
@@ -510,18 +682,22 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         localRecurring,
         remoteRecurring,
       )
+      const goalWinners = resolveMergeWinners(localGoals, remoteGoals)
 
       await db.transaction(
         'rw',
         [
           db.categories,
+          db.accounts,
           db.transactions,
           db.grab_shifts,
           db.budgets,
           db.recurring,
+          db.goals,
         ],
         async () => {
           if (catWinners.length > 0) await db.categories.bulkPut(catWinners)
+          if (accWinners.length > 0) await db.accounts.bulkPut(accWinners)
           if (txWinners.length > 0) await db.transactions.bulkPut(txWinners)
           if (shiftWinners.length > 0) {
             await db.grab_shifts.bulkPut(shiftWinners)
@@ -532,6 +708,7 @@ export async function syncWithSupabase(userId: string): Promise<void> {
           if (recurringWinners.length > 0) {
             await db.recurring.bulkPut(recurringWinners)
           }
+          if (goalWinners.length > 0) await db.goals.bulkPut(goalWinners)
         },
       )
 
@@ -566,18 +743,22 @@ export async function clearLocalDatabase(): Promise<void> {
     'rw',
     [
       db.categories,
+      db.accounts,
       db.transactions,
       db.grab_shifts,
       db.budgets,
       db.recurring,
+      db.goals,
       db.sync_queue,
     ],
     async () => {
       await db.categories.clear()
+      await db.accounts.clear()
       await db.transactions.clear()
       await db.grab_shifts.clear()
       await db.budgets.clear()
       await db.recurring.clear()
+      await db.goals.clear()
       await db.sync_queue.clear()
     },
   )

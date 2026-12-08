@@ -1,6 +1,8 @@
 import type {
+  AccountRecord,
   BudgetRecord,
   CategoryRecord,
+  GoalRecord,
   GrabShiftRecord,
   RecurringRecord,
   TransactionRecord,
@@ -11,10 +13,12 @@ export interface WalletBackupPayload {
   version: 1
   exportedAt: string
   categories: CategoryRecord[]
+  accounts?: AccountRecord[]
   transactions: TransactionRecord[]
   grab_shifts: GrabShiftRecord[]
   budgets?: BudgetRecord[]
   recurring?: RecurringRecord[]
+  goals?: GoalRecord[]
 }
 
 export function buildJsonBackup(
@@ -24,15 +28,19 @@ export function buildJsonBackup(
   now: Date = new Date(),
   budgets: readonly BudgetRecord[] = [],
   recurring: readonly RecurringRecord[] = [],
+  accounts: readonly AccountRecord[] = [],
+  goals: readonly GoalRecord[] = [],
 ): string {
   const payload: WalletBackupPayload = {
     version: 1,
     exportedAt: now.toISOString(),
     categories: [...categories],
+    accounts: [...accounts],
     transactions: [...transactions],
     grab_shifts: [...grabShifts],
     budgets: [...budgets],
     recurring: [...recurring],
+    goals: [...goals],
   }
   return JSON.stringify(payload, null, 2)
 }

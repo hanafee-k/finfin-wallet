@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Bell,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -27,11 +28,27 @@ import {
   parseJsonBackup,
   parseTransactionsCsv,
 } from '../lib/backup'
-import { getTodayBangkokISO } from '../lib/format'
+import { buildWalletExcelWorkbook } from '../lib/excel'
+import {
+  getCurrentMonthBangkok,
+  getTodayBangkokISO,
+  toBuddhistYear,
+} from '../lib/format'
+import {
+  getReminderSettings,
+  isNotificationSupported,
+  isStandalonePWA,
+  saveReminderSettings,
+  showWalletNotification,
+} from '../lib/notifications'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { useAppStore } from '../store/useAppStore'
 
-function triggerDownload(filename: string, content: string, mimeType: string) {
+function triggerDownload(
+  filename: string,
+  content: BlobPart,
+  mimeType: string,
+) {
   const blob = new Blob([content], { type: mimeType })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -54,6 +71,66 @@ export function SettingsPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const initialReminder = getReminderSettings()
+  const [reminderEnabled, setReminderEnabled] = useState(
+    initialReminder.enabled,
+  )
+  const [reminderTime, setReminderTime] = useState(initialReminder.time)
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    isNotificationSupported() ? Notification.permission : 'unsupported',
+  )
+
+  async function handleToggleReminder(nextEnabled: boolean) {
+    setErrorMessage(null)
+    if (nextEnabled && isNotificationSupported()) {
+      const perm = await Notification.requestPermission()
+      setNotifPermission(perm)
+      if (perm !== 'granted') {
+        setErrorMessage(
+          'กรุณาอนุญาตการแจ้งเตือนใน Safari/เบราว์เซอร์ (บน iPhone ต้องติดตั้งลงหน้าจอหลักก่อน)',
+        )
+        return
+      }
+    }
+    setReminderEnabled(nextEnabled)
+    saveReminderSettings({ enabled: nextEnabled, time: reminderTime })
+    setStatusMessage(
+      nextEnabled
+        ? `เปิดการแจ้งเตือนตอนเย็นเวลา ${reminderTime} น. แล้ว`
+        : 'ปิดการแจ้งเตือนตอนเย็นแล้ว',
+    )
+  }
+
+  function handleReminderTimeChange(nextTime: string) {
+    setReminderTime(nextTime)
+    saveReminderSettings({ enabled: reminderEnabled, time: nextTime })
+  }
+
+  async function handleTestNotification() {
+    setErrorMessage(null)
+    if (!isNotificationSupported()) {
+      setErrorMessage(
+        'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน (บน iPhone ต้องใช้ iOS 16.4+ และติดตั้งลงหน้าจอหลักก่อน)',
+      )
+      return
+    }
+    const perm = await Notification.requestPermission()
+    setNotifPermission(perm)
+    if (perm !== 'granted') {
+      setErrorMessage('ยังไม่ได้รับสิทธิ์การแจ้งเตือน')
+      return
+    }
+    const ok = await showWalletNotification(
+      'กระเป๋าตัง (ทดสอบแจ้งเตือน)',
+      'อย่าลืมจดรายรับ-รายจ่ายและรอบขับ Grab วันนี้นะครับ',
+    )
+    if (ok) {
+      setStatusMessage('ส่งการแจ้งเตือนทดสอบแล้ว')
+    } else {
+      setErrorMessage('ไม่สามารถส่งการแจ้งเตือนได้')
+    }
+  }
 
   async function handleManualSync() {
     if (!user) return
@@ -104,14 +181,23 @@ export function SettingsPage() {
 
   async function handleExportJson() {
     setErrorMessage(null)
-    const [categories, transactions, grabShifts, budgets, recurring] =
-      await Promise.all([
-        db.categories.toArray(),
-        db.transactions.toArray(),
-        db.grab_shifts.toArray(),
-        db.budgets.toArray(),
-        db.recurring.toArray(),
-      ])
+    const [
+      categories,
+      accounts,
+      transactions,
+      grabShifts,
+      budgets,
+      recurring,
+      goals,
+    ] = await Promise.all([
+      db.categories.toArray(),
+      db.accounts.toArray(),
+      db.transactions.toArray(),
+      db.grab_shifts.toArray(),
+      db.budgets.toArray(),
+      db.recurring.toArray(),
+      db.goals.toArray(),
+    ])
     const json = buildJsonBackup(
       categories,
       transactions,
@@ -119,6 +205,8 @@ export function SettingsPage() {
       new Date(),
       budgets,
       recurring,
+      accounts,
+      goals,
     )
     triggerDownload(
       `finfin-wallet-backup-${getTodayBangkokISO()}.json`,
@@ -126,6 +214,33 @@ export function SettingsPage() {
       'application/json;charset=utf-8',
     )
     setStatusMessage('ส่งออกไฟล์สำรอง JSON เรียบร้อยแล้ว')
+  }
+
+  async function handleExportExcel() {
+    setErrorMessage(null)
+    const year = Number(getCurrentMonthBangkok().slice(0, 4))
+    const [categories, accounts, transactions, grabShifts, goals] =
+      await Promise.all([
+        db.categories.toArray(),
+        db.accounts.toArray(),
+        db.transactions.toArray(),
+        db.grab_shifts.toArray(),
+        db.goals.toArray(),
+      ])
+    const bytes = buildWalletExcelWorkbook({
+      year,
+      categories,
+      accounts,
+      transactions,
+      grabShifts,
+      goals,
+    })
+    triggerDownload(
+      `finfin-wallet-${toBuddhistYear(year)}.xlsx`,
+      new Uint8Array(bytes),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    setStatusMessage(`ส่งออกไฟล์ Excel ปี ${toBuddhistYear(year)} แล้ว`)
   }
 
   async function handleExportTransactionsCsv() {
@@ -257,11 +372,78 @@ export function SettingsPage() {
         )}
       </div>
 
+      {/* แจ้งเตือนตอนเย็น (iOS 16.4+ PWA) */}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-slate-900">
+              แจ้งเตือนตอนเย็นจดบัญชี
+            </h2>
+          </div>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+            {isStandalonePWA() ? 'โหมดแอปหน้าจอหลัก' : 'โหมดเบราว์เซอร์'}
+          </span>
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          บน iPhone ต้องใช้ iOS 16.4 ขึ้นไป และติดตั้งแอปลงหน้าจอหลัก (Add to
+          Home Screen) ก่อนจึงจะเปิดรับแจ้งเตือนได้ (สถานะสิทธิ์:{' '}
+          <strong>{notifPermission}</strong>)
+        </p>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-700">
+              เวลาเตือน
+            </label>
+            <input
+              type="time"
+              value={reminderTime}
+              onChange={(e) => handleReminderTimeChange(e.target.value)}
+              className="rounded-xl border border-slate-200 px-2.5 py-1 text-xs outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleTestNotification}
+              className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              ทดสอบ
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleToggleReminder(!reminderEnabled)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
+                reminderEnabled
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-slate-500 hover:bg-slate-600'
+              }`}
+            >
+              {reminderEnabled ? 'เปิดอยู่' : 'ปิดอยู่'}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-slate-900">
-          ส่งออกไฟล์สำรองข้อมูล
+          ส่งออกไฟล์สำรองข้อมูล &amp; Excel
         </h2>
         <div className="grid gap-2">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-left text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
+          >
+            <span className="flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              ส่งออกรายงานทั้งปีเป็น Excel (.xlsx)
+            </span>
+            <Download className="h-4 w-4 text-emerald-600" />
+          </button>
+
           <button
             type="button"
             onClick={handleExportJson}
