@@ -573,7 +573,14 @@ export async function syncWithSupabase(userId: string): Promise<void> {
             })),
             { onConflict: 'id' },
           )
-          if (error) throw error
+          if (error) {
+            if (isMissingRelationError(error)) {
+              throw new Error(
+                'ตาราง allocation_spends ยังไม่ได้สร้างใน Supabase กรุณารัน supabase/schema.sql ใน SQL Editor แล้วกด Reload schema cache',
+              )
+            }
+            throw error
+          }
         }
       }
 
@@ -682,6 +689,11 @@ export async function syncWithSupabase(userId: string): Promise<void> {
             .order('updated_at', { ascending: true })
             .range(from, to)
           if (error) {
+            if (isMissingRelationError(error)) {
+              throw new Error(
+                `ตาราง ${tableName} ยังไม่ได้สร้างใน Supabase กรุณารัน supabase/schema.sql ใน SQL Editor แล้วกด Reload schema cache`,
+              )
+            }
             throw new Error(formatSyncError(error, `ดึงข้อมูลตาราง ${tableName}`))
           }
           const rows = (data ?? []) as Record<string, unknown>[]
@@ -879,4 +891,10 @@ export async function clearLocalDatabase(): Promise<void> {
       await db.sync_queue.clear()
     },
   )
+}
+
+export function isMissingRelationError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const record = error as Record<string, unknown>
+  return record.code === 'PGRST205'
 }

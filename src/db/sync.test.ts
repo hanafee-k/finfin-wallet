@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatSyncError,
+  isMissingRelationError,
   normalizeRemoteGrabShift,
   normalizeRemoteTransaction,
   resolveMergeWinners,
@@ -66,5 +67,10 @@ describe('sync helpers', () => {
     }, 'ดึงข้อมูลตาราง transactions')).toBe(
       'ดึงข้อมูลตาราง transactions: permission denied (42501) — policy violation',
     )
+  })
+
+  it('detects missing Supabase relations', () => {
+    expect(isMissingRelationError({ code: 'PGRST205' })).toBe(true)
+    expect(isMissingRelationError({ code: '42501' })).toBe(false)
   })
 })
