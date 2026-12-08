@@ -7,14 +7,17 @@ export default {
         sans: ['Inter', 'Noto Sans Thai', 'sans-serif'],
       },
       colors: {
-        brand: {
-          50: '#ecfdf5',
-          100: '#d1fae5',
-          200: '#a7f3d0',
-          500: '#10b981',
-          600: '#059669',
-          700: '#047857',
-          900: '#064e3b',
+        canvas: '#F7F6F3',
+        ink: {
+          DEFAULT: '#1A1A1A',
+          secondary: '#4B5563',
+          muted: '#9CA3AF',
+        },
+        line: '#E5E7EB',
+        accent: {
+          DEFAULT: '#E8622A',
+          hover: '#D4531E',
+          soft: '#FFF4EF',
         },
       },
     },

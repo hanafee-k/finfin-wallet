@@ -252,7 +252,7 @@ export function computeMonthlySummary(
 
     grouped.set(GRAB_EXPENSE_CATEGORY_ID, {
       name: 'ค่าใช้จ่ายขับ Grab',
-      color: '#059669',
+      color: '#E8622A',
       satang: curr.grabCostSatang,
       isGrabCost: true,
       transactionIds: [],

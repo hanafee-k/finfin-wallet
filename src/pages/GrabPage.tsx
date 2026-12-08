@@ -212,56 +212,56 @@ export function GrabPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+      <div className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
         <button
           type="button"
           onClick={() => setSelectedMonth((m) => shiftYearMonth(m, -1))}
-          className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+          className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
           aria-label="เดือนก่อนหน้า"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <span className="text-sm font-semibold text-slate-900">
+        <span className="text-sm font-semibold text-[#1A1A1A]">
           {formatThaiMonth(selectedMonth)}
         </span>
         <button
           type="button"
           onClick={() => setSelectedMonth((m) => shiftYearMonth(m, 1))}
-          className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+          className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
           aria-label="เดือนถัดไป"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
+      <div className="rounded-2xl bg-gradient-to-br from-[#E8622A] to-[#C84D1B] p-4 text-white shadow-sm">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs text-emerald-100">
+          <span className="text-xs text-orange-100">
             รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
             {stats.totalTrips} เที่ยว)
           </span>
         </div>
         <p className="mt-1 text-2xl font-bold">{formatBaht(stats.totalNet)}</p>
-        <p className="mt-0.5 text-[11px] text-emerald-100">
+        <p className="mt-0.5 text-[11px] text-orange-100">
           รับรวม {formatBaht(stats.totalGross)} − ค่าใช้จ่าย{' '}
           {formatBaht(stats.totalCost)}
         </p>
 
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/20 pt-3 text-xs">
-          <div className="rounded-xl bg-white/10 p-2.5">
-            <span className="text-[11px] text-emerald-100">สุทธิ / วัน</span>
+          <div className="rounded-xl bg-white/15 p-2.5">
+            <span className="text-[11px] text-orange-100">สุทธิ / วัน</span>
             <p className="mt-0.5 font-bold">{formatBaht(stats.netPerDay)}</p>
           </div>
-          <div className="rounded-xl bg-white/10 p-2.5">
-            <span className="text-[11px] text-emerald-100">สุทธิ / ชั่วโมง</span>
+          <div className="rounded-xl bg-white/15 p-2.5">
+            <span className="text-[11px] text-orange-100">สุทธิ / ชั่วโมง</span>
             <p className="mt-0.5 font-bold">{formatBaht(stats.netPerHour)}</p>
           </div>
-          <div className="rounded-xl bg-white/10 p-2.5">
-            <span className="text-[11px] text-emerald-100">สุทธิ / เที่ยว</span>
+          <div className="rounded-xl bg-white/15 p-2.5">
+            <span className="text-[11px] text-orange-100">สุทธิ / เที่ยว</span>
             <p className="mt-0.5 font-bold">{formatBaht(stats.netPerTrip)}</p>
           </div>
-          <div className="rounded-xl bg-white/10 p-2.5">
-            <span className="text-[11px] text-emerald-100">
+          <div className="rounded-xl bg-white/15 p-2.5">
+            <span className="text-[11px] text-orange-100">
               ทิปเฉลี่ย / เที่ยว (ต่อกะ)
             </span>
             <p className="mt-0.5 font-bold">
@@ -273,11 +273,11 @@ export function GrabPage() {
       </div>
 
       {/* เป้าหมายรายได้ Grab รายวัน */}
-      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Target className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900">
+            <Target className="h-4 w-4 text-[#E8622A]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#1A1A1A]">
               เป้าหมายรายได้สุทธิวันนี้
             </h2>
           </div>
@@ -287,7 +287,7 @@ export function GrabPage() {
               setGoalDraft(grabDailyTarget > 0 ? String(grabDailyTarget) : '')
               setEditingGoal((v) => !v)
             }}
-            className="text-xs font-semibold text-emerald-700 hover:underline"
+            className="text-xs font-semibold text-[#E8622A] hover:underline"
           >
             {editingGoal
               ? 'ปิด'
@@ -307,11 +307,11 @@ export function GrabPage() {
               value={goalDraft}
               onChange={(e) => setGoalDraft(e.target.value)}
               placeholder="เช่น 1200"
-              className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold outline-none focus:border-emerald-500"
+              className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="rounded-xl bg-[#E8622A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#D4531E]"
             >
               บันทึก
             </button>
@@ -319,13 +319,13 @@ export function GrabPage() {
         )}
 
         {grabDailyTarget <= 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#4B5563]">
             ยังไม่ได้ตั้งเป้าหมายรายวัน กด “ตั้งเป้า” เพื่อดูความคืบหน้าระหว่างวิ่งงาน
           </p>
         ) : (
           <div className="space-y-2">
             <div className="flex items-baseline justify-between text-xs">
-              <span className="font-semibold text-slate-800">
+              <span className="font-semibold text-[#1A1A1A]">
                 วันนี้ {formatBaht(dailyGoalProgress.netToday)} /{' '}
                 {formatBaht(dailyGoalProgress.target)} (
                 {dailyGoalProgress.percent}%)
@@ -335,7 +335,7 @@ export function GrabPage() {
                   'font-semibold',
                   dailyGoalProgress.achieved
                     ? 'text-emerald-600'
-                    : 'text-slate-500',
+                    : 'text-[#4B5563]',
                 )}
               >
                 {dailyGoalProgress.achieved
@@ -344,17 +344,17 @@ export function GrabPage() {
               </span>
             </div>
 
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
               <div
                 className={cn(
                   'h-full rounded-full transition-all',
-                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-teal-600',
+                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-[#E8622A]',
                 )}
                 style={{ width: `${dailyGoalProgress.percent}%` }}
               />
             </div>
 
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-[#4B5563]">
               เดือนนี้ทำถึงเป้าแล้ว {monthGoalDays.hitDays} /{' '}
               {monthGoalDays.totalDays} วันที่ขับ
             </p>
@@ -364,17 +364,17 @@ export function GrabPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-[#1A1A1A]">
             {editingId ? 'แก้ไขรอบขับ Grab' : 'จดรายได้ขับ Grab รายวัน'}
           </h2>
           {editingId && (
             <button
               type="button"
               onClick={resetForm}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+              className="inline-flex items-center gap-1 rounded-lg bg-gray-50 px-2.5 py-1 text-xs font-medium text-[#4B5563]"
             >
               <X className="h-3.5 w-3.5" />
               ยกเลิก
@@ -383,7 +383,7 @@ export function GrabPage() {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">
+          <label className="mb-1 block text-xs font-medium text-[#4B5563]">
             วันที่
           </label>
           <input
@@ -391,13 +391,13 @@ export function GrabPage() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
           />
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               ค่ารอบ (฿)
             </label>
             <input
@@ -408,11 +408,11 @@ export function GrabPage() {
               value={fare}
               onChange={(e) => setFare(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               ทิป (฿)
             </label>
             <input
@@ -423,11 +423,11 @@ export function GrabPage() {
               value={tip}
               onChange={(e) => setTip(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               โบนัส (฿)
             </label>
             <input
@@ -438,14 +438,14 @@ export function GrabPage() {
               value={bonus}
               onChange={(e) => setBonus(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               จำนวนเที่ยว
             </label>
             <input
@@ -456,11 +456,11 @@ export function GrabPage() {
               value={trips}
               onChange={(e) => setTrips(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               ชั่วโมงขับ
             </label>
             <input
@@ -471,14 +471,14 @@ export function GrabPage() {
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               ค่าน้ำมัน/ชาร์จ (฿)
             </label>
             <input
@@ -489,11 +489,11 @@ export function GrabPage() {
               value={fuelCost}
               onChange={(e) => setFuelCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm text-rose-700 outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#E8622A]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-[11px] font-medium text-[#4B5563]">
               ค่าใช้จ่ายอื่น (฿)
             </label>
             <input
@@ -504,13 +504,13 @@ export function GrabPage() {
               value={otherCost}
               onChange={(e) => setOtherCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm text-rose-700 outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#E8622A]"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">
+          <label className="mb-1 block text-xs font-medium text-[#4B5563]">
             โน้ต (ไม่บังคับ)
           </label>
           <input
@@ -518,16 +518,16 @@ export function GrabPage() {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="เช่น วิ่งโซนเมือง กะเย็น"
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
           />
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-          <span className="text-slate-600">
+        <div className="flex items-center justify-between rounded-xl bg-[#FFF4EF] px-3 py-2 text-xs">
+          <span className="text-[#4B5563]">
             สุทธิรอบนี้ (รับ {formatBaht(livePreview.grossIncome)} − จ่าย{' '}
             {formatBaht(livePreview.totalCost)})
           </span>
-          <span className="font-bold text-emerald-700">
+          <span className="font-bold text-emerald-600">
             {formatBaht(livePreview.netIncome)}
           </span>
         </div>
@@ -539,30 +539,30 @@ export function GrabPage() {
 
         <button
           type="submit"
-          className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E]"
         >
           {editingId ? 'บันทึกการแก้ไขรอบขับ' : 'บันทึกรอบขับ Grab'}
         </button>
       </form>
 
       {/* สรุปวันไหนในสัปดาห์ทำเงินดีสุด */}
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-[#1A1A1A]">
               วันทำเงินดีสุดในสัปดาห์
             </h3>
           </div>
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+          <div className="flex rounded-lg bg-gray-50 p-0.5 text-[11px] font-medium">
             <button
               type="button"
               onClick={() => setWeekdayScope('all')}
               className={cn(
                 'rounded-md px-2 py-0.5',
                 weekdayScope === 'all'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500',
+                  ? 'bg-white text-[#1A1A1A] shadow-sm'
+                  : 'text-[#4B5563]',
               )}
             >
               ทั้งหมด
@@ -573,8 +573,8 @@ export function GrabPage() {
               className={cn(
                 'rounded-md px-2 py-0.5',
                 weekdayScope === 'month'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500',
+                  ? 'bg-white text-[#1A1A1A] shadow-sm'
+                  : 'text-[#4B5563]',
               )}
             >
               เดือนนี้
@@ -583,19 +583,19 @@ export function GrabPage() {
         </div>
 
         {!weekdayAnalysis.bestDay ? (
-          <p className="py-4 text-center text-xs text-slate-400">
+          <p className="py-4 text-center text-xs text-[#9CA3AF]">
             ยังไม่มีข้อมูลรอบขับเพียงพอสำหรับวิเคราะห์รายวัน
           </p>
         ) : (
           <>
-            <div className="rounded-xl bg-amber-50/80 p-3 text-xs text-amber-900">
+            <div className="rounded-xl bg-orange-50 p-3 text-xs text-[#1A1A1A]">
               <p className="font-semibold">
                 {weekdayAnalysis.bestDay.fullLabel} ทำเงินเฉลี่ยดีที่สุด:{' '}
-                <span className="text-emerald-700">
+                <span className="text-[#E8622A]">
                   {formatBaht(weekdayAnalysis.bestDay.avgNetPerDay)}/วัน
                 </span>
               </p>
-              <p className="mt-0.5 text-[11px] text-amber-800">
+              <p className="mt-0.5 text-[11px] text-[#4B5563]">
                 เก็บข้อมูลแล้ว {weekdayAnalysis.bestDay.activeDays} วัน · เฉลี่ย{' '}
                 {weekdayAnalysis.bestDay.avgTripsPerDay} เที่ยว/วัน ·{' '}
                 {weekdayAnalysis.bestDay.avgHoursPerDay} ชม./วัน
@@ -620,8 +620,8 @@ export function GrabPage() {
                         key={d.weekday}
                         fill={
                           d.weekday === weekdayAnalysis.bestDay?.weekday
-                            ? '#059669'
-                            : '#94a3b8'
+                            ? '#E8622A'
+                            : '#CBD5E1'
                         }
                       />
                     ))}
@@ -633,17 +633,17 @@ export function GrabPage() {
         )}
       </div>
 
-      <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-900">
+      <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+        <h3 className="text-sm font-semibold text-[#1A1A1A]">
           ประวัติรอบขับเดือนนี้ ({monthShifts.length})
         </h3>
 
         {monthShifts.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-400">
+          <p className="py-6 text-center text-xs text-[#9CA3AF]">
             ยังไม่มีรายการขับ Grab ในเดือนนี้
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[#E5E7EB]">
             {monthShifts.map((shift) => {
               const calc = computeGrabShift(shift)
               return (
@@ -652,16 +652,16 @@ export function GrabPage() {
                   className="flex items-start justify-between gap-2 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900">
+                    <p className="text-sm font-semibold text-[#1A1A1A]">
                       {formatThaiDate(shift.date)}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-[#4B5563]">
                       รับ {formatBaht(calc.grossIncome)} · จ่าย{' '}
                       {formatBaht(calc.totalCost)} · {shift.trips} เที่ยว ·{' '}
                       {shift.hours} ชม.
                     </p>
                     {shift.tip > 0 && (
-                      <p className="text-[11px] text-emerald-700">
+                      <p className="text-[11px] text-emerald-600">
                         ทิป {formatBaht(shift.tip)}
                         {shift.bonus > 0
                           ? ` · โบนัส ${formatBaht(shift.bonus)}`
@@ -669,7 +669,7 @@ export function GrabPage() {
                       </p>
                     )}
                     {shift.note && (
-                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                      <p className="mt-0.5 truncate text-[11px] text-[#9CA3AF]">
                         {shift.note}
                       </p>
                     )}
@@ -682,7 +682,7 @@ export function GrabPage() {
                     <button
                       type="button"
                       onClick={() => startEdit(shift)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-gray-50 hover:text-[#1A1A1A]"
                       aria-label="แก้ไขรอบขับ"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -690,7 +690,7 @@ export function GrabPage() {
                     <button
                       type="button"
                       onClick={() => handleDelete(shift)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
                       aria-label="ลบรอบขับ"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

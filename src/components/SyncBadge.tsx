@@ -1,4 +1,10 @@
-import { AlertCircle, CheckCircle2, CloudOff, LogIn, RefreshCw } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  CloudOff,
+  LogIn,
+  RefreshCw,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { syncWithSupabase } from '../db/sync'
 import { cn } from '../lib/format'
@@ -21,7 +27,7 @@ const STATUS_CONFIG: Record<
   },
   offline: {
     label: 'ออฟไลน์',
-    className: 'bg-slate-100 text-slate-600 border-slate-200',
+    className: 'bg-gray-50 text-[#4B5563] border-[#E5E7EB]',
     Icon: CloudOff,
   },
   error: {
@@ -40,9 +46,9 @@ export function SyncBadge() {
     return (
       <Link
         to="/login"
-        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#FFF4EF] px-2.5 py-1 text-xs font-medium text-[#1A1A1A] hover:bg-orange-50"
       >
-        <LogIn className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+        <LogIn className="h-3.5 w-3.5 text-[#E8622A]" aria-hidden="true" />
         <span>{isSupabaseConfigured ? 'เข้าสู่ระบบ' : 'โหมดเครื่อง'}</span>
       </Link>
     )

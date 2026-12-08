@@ -51,7 +51,7 @@ import {
 
 function DiffText({ diff, invert = false }: { diff: number; invert?: boolean }) {
   if (diff === 0) {
-    return <span className="text-[11px] text-slate-400">เท่าเดือนก่อน</span>
+    return <span className="text-[11px] text-[#9CA3AF]">เท่าเดือนก่อน</span>
   }
   const positive = diff > 0
   const good = invert ? !positive : positive
@@ -269,19 +269,19 @@ export function SummaryPage() {
   return (
     <section className="space-y-4">
       {tab !== 'yearly' ? (
-        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <div className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
           <button
             type="button"
             onClick={() => {
               setSelectedMonth((m) => shiftYearMonth(m, -1))
               setExpandedCategoryId(null)
             }}
-            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
             aria-label="เดือนก่อนหน้า"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <span className="text-sm font-semibold text-slate-900">
+          <span className="text-sm font-semibold text-[#1A1A1A]">
             {formatThaiMonth(selectedMonth)}
           </span>
           <button
@@ -290,29 +290,29 @@ export function SummaryPage() {
               setSelectedMonth((m) => shiftYearMonth(m, 1))
               setExpandedCategoryId(null)
             }}
-            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
             aria-label="เดือนถัดไป"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
       ) : (
-        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <div className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-3 py-2 shadow-sm">
           <button
             type="button"
             onClick={() => setSelectedYear((y) => y - 1)}
-            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
             aria-label="ปีก่อนหน้า"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <span className="text-sm font-semibold text-slate-900">
+          <span className="text-sm font-semibold text-[#1A1A1A]">
             ปี พ.ศ. {toBuddhistYear(selectedYear)} ({selectedYear})
           </span>
           <button
             type="button"
             onClick={() => setSelectedYear((y) => y + 1)}
-            className="rounded-xl p-1.5 text-slate-600 hover:bg-slate-100"
+            className="rounded-xl p-1.5 text-[#4B5563] hover:bg-gray-50"
             aria-label="ปีถัดไป"
           >
             <ChevronRight className="h-5 w-5" />
@@ -320,15 +320,15 @@ export function SummaryPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-200/70 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[#E5E7EB] bg-gray-50 p-1">
         <button
           type="button"
           onClick={() => switchTab('overview')}
           className={cn(
             'rounded-xl py-2 text-xs font-semibold transition-colors',
             tab === 'overview'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600',
+              ? 'bg-white text-[#1A1A1A] shadow-sm'
+              : 'text-[#4B5563]',
           )}
         >
           รายเดือน
@@ -339,8 +339,8 @@ export function SummaryPage() {
           className={cn(
             'inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-colors',
             tab === 'budgets'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600',
+              ? 'bg-white text-[#1A1A1A] shadow-sm'
+              : 'text-[#4B5563]',
           )}
         >
           <span>งบประมาณ</span>
@@ -356,8 +356,8 @@ export function SummaryPage() {
           className={cn(
             'rounded-xl py-2 text-xs font-semibold transition-colors',
             tab === 'yearly'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600',
+              ? 'bg-white text-[#1A1A1A] shadow-sm'
+              : 'text-[#4B5563]',
           )}
         >
           ทั้งปี &amp; Excel
@@ -388,14 +388,14 @@ export function SummaryPage() {
 
       {tab === 'overview' && (
         <>
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500">เงินเหลือเดือนนี้</p>
+                <p className="text-xs text-[#4B5563]">เงินเหลือเดือนนี้</p>
                 <p
                   className={cn(
                     'text-2xl font-bold',
-                    summary.balance >= 0 ? 'text-emerald-700' : 'text-rose-600',
+                    summary.balance >= 0 ? 'text-emerald-600' : 'text-rose-600',
                   )}
                 >
                   {formatBaht(summary.balance)}
@@ -404,13 +404,13 @@ export function SummaryPage() {
               <DiffText diff={summary.balanceDiff} />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
-              <div className="rounded-xl bg-emerald-50/70 p-3">
+            <div className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3">
+              <div className="rounded-xl bg-emerald-50/80 p-3">
                 <p className="text-xs text-emerald-800">รายรับรวม</p>
-                <p className="mt-0.5 text-base font-bold text-emerald-700">
+                <p className="mt-0.5 text-base font-bold text-emerald-600">
                   {formatBaht(summary.totalIncome)}
                 </p>
-                <p className="mt-0.5 text-[10px] text-emerald-700/80">
+                <p className="mt-0.5 text-[10px] text-emerald-700">
                   ทั่วไป {formatBaht(summary.transactionIncome)} · Grab{' '}
                   {formatBaht(summary.grabGrossIncome)}
                 </p>
@@ -419,12 +419,12 @@ export function SummaryPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-rose-50/70 p-3">
+              <div className="rounded-xl bg-rose-50/80 p-3">
                 <p className="text-xs text-rose-800">รายจ่ายรวม</p>
-                <p className="mt-0.5 text-base font-bold text-rose-700">
+                <p className="mt-0.5 text-base font-bold text-rose-600">
                   {formatBaht(summary.totalExpense)}
                 </p>
-                <p className="mt-0.5 text-[10px] text-rose-700/80">
+                <p className="mt-0.5 text-[10px] text-rose-700">
                   ทั่วไป {formatBaht(summary.transactionExpense)} · Grab{' '}
                   {formatBaht(summary.grabCostExpense)}
                 </p>
@@ -435,18 +435,18 @@ export function SummaryPage() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-[#1A1A1A]">
                 รายจ่ายแยกตามหมวดหมู่
               </h2>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-[#9CA3AF]">
                 กดที่หมวดเพื่อดูรายการ
               </span>
             </div>
 
             {summary.expenseBreakdown.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">
+              <p className="py-8 text-center text-xs text-[#9CA3AF]">
                 ยังไม่มีรายจ่ายในเดือนนี้
               </p>
             ) : (
@@ -475,7 +475,7 @@ export function SummaryPage() {
                   </ResponsiveContainer>
                 </div>
 
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-[#E5E7EB]">
                   {summary.expenseBreakdown.map((item) => {
                     const isOpen = expandedCategoryId === item.categoryId
                     const itemCount = item.isGrabCost
@@ -498,32 +498,32 @@ export function SummaryPage() {
                               className="h-3 w-3 shrink-0 rounded-full"
                               style={{ backgroundColor: item.color }}
                             />
-                            <span className="truncate text-sm font-medium text-slate-800">
+                            <span className="truncate text-sm font-medium text-[#1A1A1A]">
                               {item.name}
                             </span>
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-[#9CA3AF]">
                               ({itemCount})
                             </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
                             <div className="text-right">
-                              <p className="text-sm font-semibold text-slate-900">
+                              <p className="text-sm font-semibold text-[#1A1A1A]">
                                 {formatBaht(item.amount)}
                               </p>
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-[#4B5563]">
                                 {item.percentage}%
                               </p>
                             </div>
                             {isOpen ? (
-                              <ChevronUp className="h-4 w-4 text-slate-400" />
+                              <ChevronUp className="h-4 w-4 text-[#9CA3AF]" />
                             ) : (
-                              <ChevronDown className="h-4 w-4 text-slate-400" />
+                              <ChevronDown className="h-4 w-4 text-[#9CA3AF]" />
                             )}
                           </div>
                         </button>
 
                         {isOpen && (
-                          <div className="mt-2 space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-xs">
+                          <div className="mt-2 space-y-1.5 rounded-xl bg-gray-50 p-2.5 text-xs">
                             {item.isGrabCost
                               ? item.grabShiftIds.map((id) => {
                                   const s = shiftMap.get(id)
@@ -532,13 +532,13 @@ export function SummaryPage() {
                                   return (
                                     <div
                                       key={id}
-                                      className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-1.5 last:border-b-0 last:pb-0"
+                                      className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-1.5 last:border-b-0 last:pb-0"
                                     >
                                       <div className="min-w-0">
-                                        <p className="font-medium text-slate-700">
+                                        <p className="font-medium text-[#1A1A1A]">
                                           {formatThaiDate(s.date)}
                                         </p>
-                                        <p className="truncate text-[11px] text-slate-500">
+                                        <p className="truncate text-[11px] text-[#4B5563]">
                                           น้ำมัน {formatBaht(s.fuel_cost)} ·
                                           อื่นๆ {formatBaht(s.other_cost)}
                                           {s.note ? ` · ${s.note}` : ''}
@@ -556,14 +556,14 @@ export function SummaryPage() {
                                   return (
                                     <div
                                       key={id}
-                                      className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-1.5 last:border-b-0 last:pb-0"
+                                      className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-1.5 last:border-b-0 last:pb-0"
                                     >
                                       <div className="min-w-0">
-                                        <p className="font-medium text-slate-700">
+                                        <p className="font-medium text-[#1A1A1A]">
                                           {formatThaiDate(tx.date)}
                                         </p>
                                         {tx.note && (
-                                          <p className="truncate text-[11px] text-slate-500">
+                                          <p className="truncate text-[11px] text-[#4B5563]">
                                             {tx.note}
                                           </p>
                                         )}
@@ -584,8 +584,8 @@ export function SummaryPage() {
             )}
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-[#1A1A1A]">
               เปรียบเทียบกับเดือนก่อนหน้า
             </h2>
             <div className="h-48 w-full">
@@ -610,17 +610,17 @@ export function SummaryPage() {
         <>
           <form
             onSubmit={handleSaveBudget}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-[#1A1A1A]">
                 ตั้งงบประมาณเดือน {formatThaiMonth(selectedMonth)}
               </h2>
               {budgetStatuses.length === 0 && prevMonthBudgets.length > 0 && (
                 <button
                   type="button"
                   onClick={handleCopyPrevBudgets}
-                  className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                  className="text-[11px] font-semibold text-[#E8622A] hover:underline"
                 >
                   ใช้ค่าเดือนก่อน ({prevMonthBudgets.length})
                 </button>
@@ -629,13 +629,13 @@ export function SummaryPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   หมวดรายจ่าย
                 </label>
                 <select
                   value={budgetCategoryId}
                   onChange={(e) => setBudgetCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 >
                   {expenseCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -645,7 +645,7 @@ export function SummaryPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   วงเงิน (บาท/เดือน)
                 </label>
                 <input
@@ -657,7 +657,7 @@ export function SummaryPage() {
                   onChange={(e) => setBudgetLimit(e.target.value)}
                   placeholder="3000"
                   required
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 />
               </div>
             </div>
@@ -674,19 +674,19 @@ export function SummaryPage() {
             <button
               type="submit"
               disabled={expenseCategories.length === 0}
-              className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E] disabled:opacity-50"
             >
               บันทึกงบประมาณ
             </button>
           </form>
 
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-[#1A1A1A]">
               ติดตามงบประมาณ ({budgetStatuses.length} หมวด)
             </h3>
 
             {budgetStatuses.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
+              <p className="py-6 text-center text-xs text-[#9CA3AF]">
                 ยังไม่ได้ตั้งงบประมาณในเดือนนี้ (ตั้งไว้เพื่อรับแจ้งเตือนเมื่อใช้ถึง 80%)
               </p>
             ) : (
@@ -696,7 +696,7 @@ export function SummaryPage() {
                   return (
                     <li
                       key={b.budgetId}
-                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+                      className="rounded-xl border border-[#E5E7EB] bg-gray-50 p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
@@ -704,7 +704,7 @@ export function SummaryPage() {
                             className="h-3 w-3 shrink-0 rounded-full"
                             style={{ backgroundColor: b.categoryColor }}
                           />
-                          <span className="truncate text-sm font-semibold text-slate-900">
+                          <span className="truncate text-sm font-semibold text-[#1A1A1A]">
                             {b.categoryName}
                           </span>
                           {b.status === 'over' && (
@@ -725,14 +725,14 @@ export function SummaryPage() {
                               void deleteBudget(b.budgetId)
                             }
                           }}
-                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
                           aria-label="ลบงบประมาณ"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
                         <div
                           className={cn(
                             'h-full rounded-full transition-all',
@@ -746,7 +746,7 @@ export function SummaryPage() {
                         />
                       </div>
 
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-600">
+                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#4B5563]">
                         <span>
                           ใช้ไป {formatBaht(b.spentAmount)} /{' '}
                           {formatBaht(b.limitAmount)} ({b.percentUsed}%)
@@ -756,7 +756,7 @@ export function SummaryPage() {
                             'font-semibold',
                             b.remainingAmount < 0
                               ? 'text-rose-600'
-                              : 'text-slate-700',
+                              : 'text-[#1A1A1A]',
                           )}
                         >
                           {b.remainingAmount >= 0
@@ -775,15 +775,15 @@ export function SummaryPage() {
 
       {tab === 'yearly' && (
         <>
-          <div className="space-y-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
+          <div className="space-y-3 rounded-2xl bg-gradient-to-br from-[#E8622A] to-[#C84D1B] p-4 text-white shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-emerald-100">
+              <span className="text-xs text-orange-100">
                 เงินเหลือทั้งปี พ.ศ. {toBuddhistYear(selectedYear)}
               </span>
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+                className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/30"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 ส่งออก Excel
@@ -794,19 +794,19 @@ export function SummaryPage() {
             </p>
             <div className="grid grid-cols-3 gap-2 border-t border-white/20 pt-2.5 text-xs">
               <div>
-                <span className="text-[11px] text-emerald-100">รายรับทั้งปี</span>
+                <span className="text-[11px] text-orange-100">รายรับทั้งปี</span>
                 <p className="font-bold">
                   {formatBaht(yearlySummary.totalIncome)}
                 </p>
               </div>
               <div>
-                <span className="text-[11px] text-emerald-100">รายจ่ายทั้งปี</span>
+                <span className="text-[11px] text-orange-100">รายจ่ายทั้งปี</span>
                 <p className="font-bold">
                   {formatBaht(yearlySummary.totalExpense)}
                 </p>
               </div>
               <div>
-                <span className="text-[11px] text-emerald-100">สุทธิ Grab</span>
+                <span className="text-[11px] text-orange-100">สุทธิ Grab</span>
                 <p className="font-bold">
                   {formatBaht(yearlySummary.grabNetIncome)}
                 </p>
@@ -814,8 +814,8 @@ export function SummaryPage() {
             </div>
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-[#1A1A1A]">
               กราฟรายรับ-รายจ่าย 12 เดือน
             </h2>
             <div className="h-52 w-full">
@@ -834,27 +834,27 @@ export function SummaryPage() {
             </div>
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-[#1A1A1A]">
               ตารางรายเดือนทั้งปี
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] text-slate-500">
+                  <tr className="border-b border-[#E5E7EB] text-[11px] text-[#4B5563]">
                     <th className="py-1.5">เดือน</th>
                     <th className="py-1.5 text-right">รายรับ</th>
                     <th className="py-1.5 text-right">รายจ่าย</th>
                     <th className="py-1.5 text-right">คงเหลือ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#E5E7EB]">
                   {yearlySummary.months.map((m) => (
                     <tr key={m.month}>
-                      <td className="py-2 font-medium text-slate-700">
+                      <td className="py-2 font-medium text-[#1A1A1A]">
                         {m.shortLabel}
                       </td>
-                      <td className="py-2 text-right text-emerald-700">
+                      <td className="py-2 text-right text-emerald-600">
                         {formatBaht(m.totalIncome)}
                       </td>
                       <td className="py-2 text-right text-rose-600">
@@ -863,7 +863,7 @@ export function SummaryPage() {
                       <td
                         className={cn(
                           'py-2 text-right font-semibold',
-                          m.balance >= 0 ? 'text-slate-900' : 'text-rose-600',
+                          m.balance >= 0 ? 'text-[#1A1A1A]' : 'text-rose-600',
                         )}
                       >
                         {formatBaht(m.balance)}

@@ -304,8 +304,8 @@ export function AddPage() {
 
   return (
     <section className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-700 p-4 text-white shadow-sm">
-        <div className="flex items-center justify-between text-xs text-emerald-100">
+      <div className="rounded-2xl bg-gradient-to-br from-[#E8622A] to-[#C84D1B] p-4 text-white shadow-sm">
+        <div className="flex items-center justify-between text-xs text-orange-100">
           <span>เงินเหลือเดือน {formatThaiMonth(currentMonth)}</span>
           <Link to="/summary" className="underline">
             ดูสรุป
@@ -314,15 +314,15 @@ export function AddPage() {
         <p className="mt-1 text-2xl font-bold">
           {formatBaht(monthSummary.balance)}
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-emerald-500/40 pt-2.5 text-xs">
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/20 pt-2.5 text-xs">
           <div>
-            <span className="text-emerald-100">รายรับรวม (รวม Grab)</span>
+            <span className="text-orange-100">รายรับรวม (รวม Grab)</span>
             <p className="font-semibold">
               {formatBaht(monthSummary.totalIncome)}
             </p>
           </div>
           <div>
-            <span className="text-emerald-100">รายจ่ายรวม (รวม Grab)</span>
+            <span className="text-orange-100">รายจ่ายรวม (รวม Grab)</span>
             <p className="font-semibold">
               {formatBaht(monthSummary.totalExpense)}
             </p>
@@ -356,17 +356,17 @@ export function AddPage() {
       )}
 
       {dueRecurring.length > 0 && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 shadow-sm">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E8622A]/30 bg-[#FFF4EF] p-3 text-xs text-[#1A1A1A] shadow-sm">
           <div className="flex min-w-0 items-start gap-2">
             <CalendarClock
-              className="mt-0.5 h-4 w-4 shrink-0 text-blue-600"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#E8622A]"
               aria-hidden="true"
             />
             <div className="min-w-0">
               <p className="font-semibold">
                 รายการประจำถึงกำหนด ({dueRecurring.length} รายการ)
               </p>
-              <p className="truncate text-[11px] text-blue-700">
+              <p className="truncate text-[11px] text-[#4B5563]">
                 {dueRecurring
                   .map(
                     (d) =>
@@ -379,20 +379,22 @@ export function AddPage() {
           <button
             type="button"
             onClick={handlePostDueRecurring}
-            className="shrink-0 rounded-xl bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700"
+            className="shrink-0 rounded-xl bg-[#E8622A] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#D4531E]"
           >
             ลงบัญชีเลย
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-200/70 p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-[#E5E7EB] bg-gray-50 p-1">
         <button
           type="button"
           onClick={() => setTab('entry')}
           className={cn(
             'rounded-xl py-2 text-xs font-semibold transition-colors',
-            tab === 'entry' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600',
+            tab === 'entry'
+              ? 'bg-white text-[#1A1A1A] shadow-sm'
+              : 'text-[#4B5563]',
           )}
         >
           จดรายรับ-จ่าย
@@ -403,13 +405,13 @@ export function AddPage() {
           className={cn(
             'inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
             tab === 'recurring'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600',
+              ? 'bg-white text-[#1A1A1A] shadow-sm'
+              : 'text-[#4B5563]',
           )}
         >
           <span>รายการประจำ</span>
           {recurringList.filter((r) => r.active).length > 0 && (
-            <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+            <span className="rounded-full bg-[#FFF4EF] px-1.5 py-0.5 text-[10px] font-bold text-[#E8622A]">
               {recurringList.filter((r) => r.active).length}
             </span>
           )}
@@ -420,17 +422,17 @@ export function AddPage() {
         <>
           <form
             onSubmit={handleSubmit}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-[#1A1A1A]">
                 {editingId ? 'แก้ไขรายการ' : 'จดรายรับ - รายจ่าย'}
               </h2>
               {editingId && (
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gray-50 px-2.5 py-1 text-xs font-medium text-[#4B5563]"
                 >
                   <X className="h-3.5 w-3.5" />
                   ยกเลิกแก้ไข
@@ -438,7 +440,7 @@ export function AddPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-50 p-1">
               <button
                 type="button"
                 onClick={() => setType('expense')}
@@ -446,7 +448,7 @@ export function AddPage() {
                   'rounded-lg py-2 text-xs font-semibold transition-colors',
                   type === 'expense'
                     ? 'bg-white text-rose-600 shadow-sm'
-                    : 'text-slate-600',
+                    : 'text-[#4B5563]',
                 )}
               >
                 รายจ่าย
@@ -458,7 +460,7 @@ export function AddPage() {
                   'rounded-lg py-2 text-xs font-semibold transition-colors',
                   type === 'income'
                     ? 'bg-white text-emerald-600 shadow-sm'
-                    : 'text-slate-600',
+                    : 'text-[#4B5563]',
                 )}
               >
                 รายรับ
@@ -466,7 +468,7 @@ export function AddPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                 จำนวนเงิน (บาท)
               </label>
               <input
@@ -478,25 +480,25 @@ export function AddPage() {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
                 required
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-lg font-bold text-slate-900 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-lg font-bold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
               />
             </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-medium text-[#4B5563]">
                   หมวดหมู่
                 </label>
                 <Link
                   to="/categories"
-                  className="text-[11px] font-medium text-emerald-700 hover:underline"
+                  className="text-[11px] font-medium text-[#E8622A] hover:underline"
                 >
                   จัดการหมวด
                 </Link>
               </div>
               {selectableCategories.length === 0 ? (
                 <p className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800">
-                  ยังไม่มีหมวดหมู่ที่เปิดใช้งาน กรุณาเพิ่มในหน้าหมวดหมู่
+                  ยังไม่มีหมวดหมู่ที่เปิดใช้งาน กรุณาเพิ่มในหน้าจัดการ
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
@@ -510,8 +512,8 @@ export function AddPage() {
                         className={cn(
                           'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
                           selected
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                            ? 'border-[#E8622A] bg-[#FFF4EF] text-[#C84D1B]'
+                            : 'border-[#E5E7EB] bg-white text-[#1A1A1A] hover:bg-gray-50',
                         )}
                       >
                         <span
@@ -528,7 +530,7 @@ export function AddPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   วันที่
                 </label>
                 <input
@@ -536,11 +538,11 @@ export function AddPage() {
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   โน้ต (ไม่บังคับ)
                 </label>
                 <input
@@ -548,7 +550,7 @@ export function AddPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="เช่น ข้าวมันไก่"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 />
               </div>
             </div>
@@ -556,12 +558,12 @@ export function AddPage() {
             {accounts.length > 0 && (
               <div>
                 <div className="mb-1 flex items-center justify-between">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-medium text-[#4B5563]">
                     บัญชี / กระเป๋า (ไม่บังคับ)
                   </label>
                   <Link
                     to="/categories?tab=accounts"
-                    className="text-[11px] font-medium text-emerald-700 hover:underline"
+                    className="text-[11px] font-medium text-[#E8622A] hover:underline"
                   >
                     ยอดคงเหลือ
                   </Link>
@@ -573,8 +575,8 @@ export function AddPage() {
                     className={cn(
                       'rounded-full border px-2.5 py-1 text-[11px] font-medium',
                       accountId === ''
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                        : 'border-slate-200 bg-white text-slate-600',
+                        ? 'border-[#E8622A] bg-[#FFF4EF] text-[#C84D1B]'
+                        : 'border-[#E5E7EB] bg-white text-[#4B5563]',
                     )}
                   >
                     ไม่ระบุ
@@ -587,8 +589,8 @@ export function AddPage() {
                       className={cn(
                         'rounded-full border px-2.5 py-1 text-[11px] font-medium',
                         accountId === acc.id
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-white text-slate-700',
+                          ? 'border-[#E8622A] bg-[#FFF4EF] text-[#C84D1B]'
+                          : 'border-[#E5E7EB] bg-white text-[#1A1A1A]',
                       )}
                     >
                       {acc.name}
@@ -621,20 +623,20 @@ export function AddPage() {
             </button>
           </form>
 
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[#1A1A1A]">
                 รายการล่าสุด ({recentTransactions.length})
               </h3>
-              <span className="text-[11px] text-slate-500">ล่าสุดอยู่บน</span>
+              <span className="text-[11px] text-[#9CA3AF]">ล่าสุดอยู่บน</span>
             </div>
 
             {recentTransactions.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
+              <p className="py-6 text-center text-xs text-[#9CA3AF]">
                 ยังไม่มีรายการบันทึกรายรับ-รายจ่าย
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-[#E5E7EB]">
                 {recentTransactions.slice(0, 30).map((tx) => {
                   const cat = categoryMap.get(tx.category_id)
                   return (
@@ -645,13 +647,13 @@ export function AddPage() {
                       <div className="flex min-w-0 items-start gap-2.5">
                         <span
                           className="mt-1 h-3 w-3 shrink-0 rounded-full"
-                          style={{ backgroundColor: cat?.color ?? '#64748b' }}
+                          style={{ backgroundColor: cat?.color ?? '#9CA3AF' }}
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">
+                          <p className="truncate text-sm font-medium text-[#1A1A1A]">
                             {cat?.name ?? 'ไม่ระบุหมวดหมู่'}
                           </p>
-                          <p className="truncate text-[11px] text-slate-500">
+                          <p className="truncate text-[11px] text-[#4B5563]">
                             {formatThaiDate(tx.date)}
                             {tx.account_id && accountMap.get(tx.account_id)
                               ? ` · ${accountMap.get(tx.account_id)?.name}`
@@ -676,7 +678,7 @@ export function AddPage() {
                         <button
                           type="button"
                           onClick={() => startEdit(tx)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-gray-50 hover:text-[#1A1A1A]"
                           aria-label="แก้ไขรายการ"
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -684,7 +686,7 @@ export function AddPage() {
                         <button
                           type="button"
                           onClick={() => handleDelete(tx)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
                           aria-label="ลบรายการ"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -701,10 +703,10 @@ export function AddPage() {
         <>
           <form
             onSubmit={handleRecurringSubmit}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-[#1A1A1A]">
                 {editingRecId
                   ? 'แก้ไขรายการประจำ'
                   : 'เพิ่มรายการประจำ (ค่าเน็ต / ค่างวด)'}
@@ -713,7 +715,7 @@ export function AddPage() {
                 <button
                   type="button"
                   onClick={resetRecurringForm}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gray-50 px-2.5 py-1 text-xs font-medium text-[#4B5563]"
                 >
                   <X className="h-3.5 w-3.5" />
                   ยกเลิก
@@ -722,13 +724,13 @@ export function AddPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                 หมวดหมู่
               </label>
               <select
                 value={recCategoryId}
                 onChange={(e) => setRecCategoryId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
               >
                 {activeCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
@@ -740,7 +742,7 @@ export function AddPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   จำนวนเงิน (บาท)
                 </label>
                 <input
@@ -752,11 +754,11 @@ export function AddPage() {
                   onChange={(e) => setRecAmount(e.target.value)}
                   placeholder="599"
                   required
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                   ทุกวันที่ของเดือน (1–31)
                 </label>
                 <input
@@ -767,13 +769,13 @@ export function AddPage() {
                   value={recDay}
                   onChange={(e) => setRecDay(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-[#4B5563]">
                 ชื่อรายการ / โน้ต
               </label>
               <input
@@ -781,7 +783,7 @@ export function AddPage() {
                 value={recNote}
                 onChange={(e) => setRecNote(e.target.value)}
                 placeholder="เช่น ค่าเน็ต AIS, ค่างวดมอเตอร์ไซค์"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
               />
             </div>
 
@@ -797,22 +799,22 @@ export function AddPage() {
             <button
               type="submit"
               disabled={activeCategories.length === 0}
-              className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E] disabled:opacity-50"
             >
               {editingRecId ? 'บันทึกการแก้ไข' : 'เพิ่มรายการประจำ'}
             </button>
           </form>
 
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-[#1A1A1A]">
               รายการประจำทั้งหมด ({recurringList.length})
             </h3>
             {recurringList.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
+              <p className="py-6 text-center text-xs text-[#9CA3AF]">
                 ยังไม่มีรายการประจำ เช่น ค่าเน็ต ค่าเช่า ค่างวด
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-[#E5E7EB]">
                 {recurringList.map((rec) => {
                   const cat = categoryMap.get(rec.category_id)
                   return (
@@ -824,20 +826,20 @@ export function AddPage() {
                         <div className="flex items-center gap-1.5">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: cat?.color ?? '#64748b' }}
+                            style={{ backgroundColor: cat?.color ?? '#9CA3AF' }}
                           />
                           <p
                             className={cn(
                               'truncate text-sm font-medium',
                               rec.active
-                                ? 'text-slate-900'
-                                : 'text-slate-400 line-through',
+                                ? 'text-[#1A1A1A]'
+                                : 'text-[#9CA3AF] line-through',
                             )}
                           >
                             {rec.note || cat?.name || 'รายการประจำ'}
                           </p>
                         </div>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-[#4B5563]">
                           {cat?.name ?? 'ไม่ระบุหมวด'} · ทุกวันที่{' '}
                           {rec.day_of_month}
                           {!rec.active ? ' (หยุดชั่วคราว)' : ''}
@@ -862,7 +864,7 @@ export function AddPage() {
                               active: !rec.active,
                             })
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-gray-50 hover:text-[#1A1A1A]"
                           aria-label={rec.active ? 'พักรายการ' : 'เปิดใช้งาน'}
                           title={rec.active ? 'พักรายการ' : 'เปิดใช้งาน'}
                         >
@@ -875,7 +877,7 @@ export function AddPage() {
                         <button
                           type="button"
                           onClick={() => startEditRecurring(rec)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-gray-50 hover:text-[#1A1A1A]"
                           aria-label="แก้ไขรายการประจำ"
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -887,7 +889,7 @@ export function AddPage() {
                               void deleteRecurring(rec.id)
                             }
                           }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
                           aria-label="ลบรายการประจำ"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

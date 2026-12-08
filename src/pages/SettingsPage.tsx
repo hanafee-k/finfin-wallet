@@ -310,8 +310,8 @@ export function SettingsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-slate-900">
+      <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-[#1A1A1A]">
           บัญชีผู้ใช้และการซิงค์
         </h2>
 
@@ -339,7 +339,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={busy || syncStatus === 'pending'}
                 onClick={handleManualSync}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E8622A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#D4531E] disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 ซิงค์ตอนนี้
@@ -348,7 +348,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={busy}
                 onClick={handleSignOut}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#1A1A1A] hover:bg-gray-50 disabled:opacity-60"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 ออกจากระบบ
@@ -357,14 +357,14 @@ export function SettingsPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#4B5563]">
               {isSupabaseConfigured
                 ? 'ยังไม่เข้าสู่ระบบ — ข้อมูลตอนนี้ถูกเก็บในเครื่องและจะซิงค์ให้อัตโนมัติเมื่อล็อกอินด้วย Gmail'
                 : 'ทำงานในโหมดออฟไลน์ในเครื่อง (ยังไม่ได้ตั้งค่าคีย์ Supabase)'}
             </p>
             <Link
               to="/login"
-              className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="inline-flex items-center justify-center rounded-xl bg-[#E8622A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D4531E]"
             >
               เข้าสู่ระบบด้วย Gmail
             </Link>
@@ -373,20 +373,20 @@ export function SettingsPage() {
       </div>
 
       {/* แจ้งเตือนตอนเย็น (iOS 16.4+ PWA) */}
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900">
+            <Bell className="h-4 w-4 text-[#E8622A]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#1A1A1A]">
               แจ้งเตือนตอนเย็นจดบัญชี
             </h2>
           </div>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+          <span className="rounded-full bg-gray-50 px-2 py-0.5 text-[10px] font-medium text-[#4B5563]">
             {isStandalonePWA() ? 'โหมดแอปหน้าจอหลัก' : 'โหมดเบราว์เซอร์'}
           </span>
         </div>
 
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-[#4B5563]">
           บน iPhone ต้องใช้ iOS 16.4 ขึ้นไป และติดตั้งแอปลงหน้าจอหลัก (Add to
           Home Screen) ก่อนจึงจะเปิดรับแจ้งเตือนได้ (สถานะสิทธิ์:{' '}
           <strong>{notifPermission}</strong>)
@@ -394,21 +394,21 @@ export function SettingsPage() {
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-[#1A1A1A]">
               เวลาเตือน
             </label>
             <input
               type="time"
               value={reminderTime}
               onChange={(e) => handleReminderTimeChange(e.target.value)}
-              className="rounded-xl border border-slate-200 px-2.5 py-1 text-xs outline-none focus:border-emerald-500"
+              className="rounded-xl border border-[#E5E7EB] px-2.5 py-1 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
             />
           </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleTestNotification}
-              className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-medium text-[#1A1A1A] hover:bg-gray-50"
             >
               ทดสอบ
             </button>
@@ -417,8 +417,8 @@ export function SettingsPage() {
               onClick={() => void handleToggleReminder(!reminderEnabled)}
               className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
                 reminderEnabled
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-slate-500 hover:bg-slate-600'
+                  ? 'bg-[#E8622A] hover:bg-[#D4531E]'
+                  : 'bg-[#9CA3AF] hover:bg-[#4B5563]'
               }`}
             >
               {reminderEnabled ? 'เปิดอยู่' : 'ปิดอยู่'}
@@ -427,64 +427,64 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-slate-900">
+      <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-[#1A1A1A]">
           ส่งออกไฟล์สำรองข้อมูล &amp; Excel
         </h2>
         <div className="grid gap-2">
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-left text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
+            className="flex items-center justify-between rounded-xl border border-[#E8622A]/30 bg-[#FFF4EF] px-3 py-2.5 text-left text-xs font-semibold text-[#1A1A1A] hover:bg-orange-50"
           >
             <span className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              <FileSpreadsheet className="h-4 w-4 text-[#E8622A]" />
               ส่งออกรายงานทั้งปีเป็น Excel (.xlsx)
             </span>
-            <Download className="h-4 w-4 text-emerald-600" />
+            <Download className="h-4 w-4 text-[#E8622A]" />
           </button>
 
           <button
             type="button"
             onClick={handleExportJson}
-            className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50"
+            className="flex items-center justify-between rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-left text-xs font-medium text-[#1A1A1A] hover:bg-gray-50"
           >
             <span className="flex items-center gap-2">
-              <FileJson className="h-4 w-4 text-emerald-600" />
+              <FileJson className="h-4 w-4 text-[#E8622A]" />
               ส่งออกทั้งหมดเป็น JSON (แนะนำสำหรับสำรอง/ย้ายเครื่อง)
             </span>
-            <Download className="h-4 w-4 text-slate-400" />
+            <Download className="h-4 w-4 text-[#9CA3AF]" />
           </button>
 
           <button
             type="button"
             onClick={handleExportTransactionsCsv}
-            className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50"
+            className="flex items-center justify-between rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-left text-xs font-medium text-[#1A1A1A] hover:bg-gray-50"
           >
             <span className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-blue-600" />
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
               ส่งออกรายรับ-รายจ่ายเป็น CSV
             </span>
-            <Download className="h-4 w-4 text-slate-400" />
+            <Download className="h-4 w-4 text-[#9CA3AF]" />
           </button>
 
           <button
             type="button"
             onClick={handleExportGrabCsv}
-            className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50"
+            className="flex items-center justify-between rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-left text-xs font-medium text-[#1A1A1A] hover:bg-gray-50"
           >
             <span className="flex items-center gap-2">
               <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
               ส่งออกรอบขับ Grab เป็น CSV
             </span>
-            <Download className="h-4 w-4 text-slate-400" />
+            <Download className="h-4 w-4 text-[#9CA3AF]" />
           </button>
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-slate-900">นำเข้าข้อมูล</h2>
-        <p className="text-[11px] text-slate-500">
+      <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-[#1A1A1A]">นำเข้าข้อมูล</h2>
+        <p className="text-[11px] text-[#4B5563]">
           รองรับไฟล์ JSON ที่ส่งออกจากแอปนี้ หรือไฟล์ CSV ที่มีหัวตาราง{' '}
           <code>date,type,category,amount,note</code>
         </p>
@@ -508,17 +508,17 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#1A1A1A] hover:bg-gray-50"
           >
-            <Upload className="h-4 w-4 text-emerald-600" />
+            <Upload className="h-4 w-4 text-[#E8622A]" />
             นำเข้า JSON
           </button>
           <button
             type="button"
             onClick={() => csvInputRef.current?.click()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#1A1A1A] hover:bg-gray-50"
           >
-            <Upload className="h-4 w-4 text-blue-600" />
+            <Upload className="h-4 w-4 text-[#E8622A]" />
             นำเข้า CSV
           </button>
         </div>
