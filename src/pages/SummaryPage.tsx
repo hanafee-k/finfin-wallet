@@ -8,6 +8,8 @@ import {
   ChevronRight,
   ChevronUp,
   FileSpreadsheet,
+  MinusCircle,
+  RotateCcw,
   Trash2,
 } from 'lucide-react'
 import {
@@ -22,16 +24,22 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { PocketSpendModal } from '../components/PocketSpendModal'
 import {
   db,
   type AccountRecord,
+  type AllocationSpendRecord,
   type BudgetRecord,
   type CategoryRecord,
   type GoalRecord,
   type GrabShiftRecord,
   type TransactionRecord,
 } from '../db'
-import { deleteBudget, upsertBudget } from '../db/repository'
+import {
+  deleteAllocationSpend,
+  deleteBudget,
+  upsertBudget,
+} from '../db/repository'
 import {
   computeBudgetStatuses,
   computeGrabShift,
@@ -68,6 +76,12 @@ function DiffText({ diff, invert = false }: { diff: number; invert?: boolean }) 
   )
 }
 
+const SOURCE_LABEL: Record<AllocationSpendRecord['source_type'], string> = {
+  manual: 'หักใช้เงิน',
+  fixed_expense: 'รายจ่ายประจำ',
+  installment: 'ผ่อนชำระ',
+}
+
 export function SummaryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const paramTab = searchParams.get('tab')
@@ -83,6 +97,11 @@ export function SummaryPage() {
   const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(
     null,
   )
+
+  const [spendModalOpen, setSpendModalOpen] = useState(false)
+  const [spendModalCategoryId, setSpendModalCategoryId] = useState<
+    string | undefined
+  >(undefined)
 
   const [budgetCategoryId, setBudgetCategoryId] = useState('')
   const [budgetLimit, setBudgetLimit] = useState('')
@@ -118,6 +137,11 @@ export function SummaryPage() {
     [],
     [] as TransactionRecord[],
   )
+  const allocationSpends = useLiveQuery(
+    () => db.allocation_spends.filter((s) => !s.deleted).toArray(),
+    [],
+    [] as AllocationSpendRecord[],
+  )
   const grabShifts = useLiveQuery(
     () => db.grab_shifts.filter((g) => !g.deleted).toArray(),
     [],
@@ -142,6 +166,11 @@ export function SummaryPage() {
     [categories],
   )
 
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  )
+
   useEffect(() => {
     if (expenseCategories.length === 0) return
     if (!expenseCategories.some((c) => c.id === budgetCategoryId)) {
@@ -151,19 +180,48 @@ export function SummaryPage() {
 
   const summary = useMemo(
     () =>
-      computeMonthlySummary(selectedMonth, transactions, grabShifts, categories),
-    [selectedMonth, transactions, grabShifts, categories],
+      computeMonthlySummary(
+        selectedMonth,
+        transactions,
+        grabShifts,
+        categories,
+        allocationSpends,
+      ),
+    [selectedMonth, transactions, grabShifts, categories, allocationSpends],
   )
 
   const yearlySummary = useMemo(
-    () => computeYearlySummary(selectedYear, transactions, grabShifts),
-    [selectedYear, transactions, grabShifts],
+    () =>
+      computeYearlySummary(
+        selectedYear,
+        transactions,
+        grabShifts,
+        allocationSpends,
+      ),
+    [selectedYear, transactions, grabShifts, allocationSpends],
   )
 
   const budgetStatuses = useMemo(
     () =>
-      computeBudgetStatuses(selectedMonth, budgets, transactions, categories),
-    [selectedMonth, budgets, transactions, categories],
+      computeBudgetStatuses(
+        selectedMonth,
+        budgets,
+        transactions,
+        categories,
+        allocationSpends,
+      ),
+    [selectedMonth, budgets, transactions, categories, allocationSpends],
+  )
+
+  const monthSpends = useMemo(
+    () =>
+      allocationSpends
+        .filter((s) => s.date.startsWith(selectedMonth))
+        .sort((a, b) => {
+          const d = b.date.localeCompare(a.date)
+          return d !== 0 ? d : b.updated_at.localeCompare(a.updated_at)
+        }),
+    [allocationSpends, selectedMonth],
   )
 
   const alertBudgets = useMemo(
@@ -182,6 +240,10 @@ export function SummaryPage() {
   const txMap = useMemo(
     () => new Map(transactions.map((t) => [t.id, t])),
     [transactions],
+  )
+  const spendMap = useMemo(
+    () => new Map(allocationSpends.map((s) => [s.id, s])),
+    [allocationSpends],
   )
   const shiftMap = useMemo(
     () => new Map(grabShifts.map((s) => [s.id, s])),
@@ -214,6 +276,11 @@ export function SummaryPage() {
     [yearlySummary],
   )
 
+  function openSpendModal(categoryId?: string) {
+    setSpendModalCategoryId(categoryId)
+    setSpendModalOpen(true)
+  }
+
   async function handleSaveBudget(e: FormEvent) {
     e.preventDefault()
     setBudgetError(null)
@@ -241,6 +308,18 @@ export function SummaryPage() {
       })
     }
     setBudgetFeedback(`คัดลอกงบจากเดือนก่อนแล้ว ${prevMonthBudgets.length} หมวด`)
+  }
+
+  async function handleRefundSpend(spend: AllocationSpendRecord) {
+    if (
+      !window.confirm(
+        `ต้องการลบรายการหักเงิน "${spend.note || formatBaht(spend.amount)}" และคืนยอด ${formatBaht(spend.amount)} เข้ากระเป๋าใช่ไหม?`,
+      )
+    ) {
+      return
+    }
+    await deleteAllocationSpend(spend.id)
+    setBudgetFeedback(`คืนยอด ${formatBaht(spend.amount)} เข้ากระเป๋าหมวดนี้แล้ว`)
   }
 
   function handleExportExcel() {
@@ -331,7 +410,7 @@ export function SummaryPage() {
               : 'text-[#4B5563]',
           )}
         >
-          รายเดือน
+          ภาพรวม
         </button>
         <button
           type="button"
@@ -343,7 +422,7 @@ export function SummaryPage() {
               : 'text-[#4B5563]',
           )}
         >
-          <span>งบประมาณ</span>
+          <span>กระเป๋า &amp; งบ</span>
           {alertBudgets.length > 0 && (
             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
               {alertBudgets.length}
@@ -389,7 +468,7 @@ export function SummaryPage() {
       {tab === 'overview' && (
         <>
           <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs text-[#4B5563]">เงินเหลือเดือนนี้</p>
                 <p
@@ -400,8 +479,18 @@ export function SummaryPage() {
                 >
                   {formatBaht(summary.balance)}
                 </p>
+                <div className="mt-0.5">
+                  <DiffText diff={summary.balanceDiff} />
+                </div>
               </div>
-              <DiffText diff={summary.balanceDiff} />
+              <button
+                type="button"
+                onClick={() => openSpendModal()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#CE6B42] px-3 py-2 text-xs font-semibold text-white hover:bg-[#B85A33]"
+              >
+                <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                หักใช้เงิน
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3">
@@ -425,7 +514,7 @@ export function SummaryPage() {
                   {formatBaht(summary.totalExpense)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-rose-700">
-                  ทั่วไป {formatBaht(summary.transactionExpense)} · Grab{' '}
+                  ทั่วไป+หักใช้ {formatBaht(summary.transactionExpense)} · Grab{' '}
                   {formatBaht(summary.grabCostExpense)}
                 </p>
                 <div className="mt-1">
@@ -480,77 +569,92 @@ export function SummaryPage() {
                     const isOpen = expandedCategoryId === item.categoryId
                     const itemCount = item.isGrabCost
                       ? item.grabShiftIds.length
-                      : item.transactionIds.length
+                      : item.transactionIds.length +
+                        item.allocationSpendIds.length
 
                     return (
                       <li key={item.categoryId} className="py-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedCategoryId(
-                              isOpen ? null : item.categoryId,
-                            )
-                          }
-                          className="flex w-full items-center justify-between gap-2 py-1 text-left"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="h-3 w-3 shrink-0 rounded-full"
-                              style={{ backgroundColor: item.color }}
-                            />
-                            <span className="truncate text-sm font-medium text-[#1A1A1A]">
-                              {item.name}
-                            </span>
-                            <span className="text-[11px] text-[#9CA3AF]">
-                              ({itemCount})
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <div className="text-right">
-                              <p className="text-sm font-semibold text-[#1A1A1A]">
-                                {formatBaht(item.amount)}
-                              </p>
-                              <p className="text-[11px] text-[#4B5563]">
-                                {item.percentage}%
-                              </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedCategoryId(
+                                isOpen ? null : item.categoryId,
+                              )
+                            }
+                            className="flex min-w-0 flex-1 items-center justify-between gap-2 py-1 text-left"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-3 w-3 shrink-0 rounded-full"
+                                style={{ backgroundColor: item.color }}
+                              />
+                              <span className="truncate text-sm font-medium text-[#1A1A1A]">
+                                {item.name}
+                              </span>
+                              <span className="text-[11px] text-[#9CA3AF]">
+                                ({itemCount})
+                              </span>
                             </div>
-                            {isOpen ? (
-                              <ChevronUp className="h-4 w-4 text-[#9CA3AF]" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4 text-[#9CA3AF]" />
-                            )}
-                          </div>
-                        </button>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <div className="text-right">
+                                <p className="text-sm font-semibold text-[#1A1A1A]">
+                                  {formatBaht(item.amount)}
+                                </p>
+                                <p className="text-[11px] text-[#4B5563]">
+                                  {item.percentage}%
+                                </p>
+                              </div>
+                              {isOpen ? (
+                                <ChevronUp className="h-4 w-4 text-[#9CA3AF]" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4 text-[#9CA3AF]" />
+                              )}
+                            </div>
+                          </button>
+
+                          {!item.isGrabCost && (
+                            <button
+                              type="button"
+                              onClick={() => openSpendModal(item.categoryId)}
+                              className="shrink-0 rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#B85A33] hover:bg-orange-50"
+                            >
+                              หักใช้เงิน
+                            </button>
+                          )}
+                        </div>
 
                         {isOpen && (
                           <div className="mt-2 space-y-1.5 rounded-xl bg-gray-50 p-2.5 text-xs">
-                            {item.isGrabCost
-                              ? item.grabShiftIds.map((id) => {
-                                  const s = shiftMap.get(id)
-                                  if (!s) return null
-                                  const calc = computeGrabShift(s)
-                                  return (
-                                    <div
-                                      key={id}
-                                      className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-1.5 last:border-b-0 last:pb-0"
-                                    >
-                                      <div className="min-w-0">
-                                        <p className="font-medium text-[#1A1A1A]">
-                                          {formatThaiDate(s.date)}
-                                        </p>
-                                        <p className="truncate text-[11px] text-[#4B5563]">
-                                          น้ำมัน {formatBaht(s.fuel_cost)} ·
-                                          อื่นๆ {formatBaht(s.other_cost)}
-                                          {s.note ? ` · ${s.note}` : ''}
-                                        </p>
-                                      </div>
-                                      <span className="shrink-0 font-semibold text-rose-600">
-                                        {formatBaht(calc.totalCost)}
-                                      </span>
+                            {item.isGrabCost ? (
+                              item.grabShiftIds.map((id) => {
+                                const s = shiftMap.get(id)
+                                if (!s) return null
+                                const calc = computeGrabShift(s)
+                                return (
+                                  <div
+                                    key={id}
+                                    className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-1.5 last:border-b-0 last:pb-0"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-medium text-[#1A1A1A]">
+                                        {formatThaiDate(s.date)}
+                                      </p>
+                                      <p className="truncate text-[11px] text-[#4B5563]">
+                                        น้ำมัน {formatBaht(s.fuel_cost)} · อื่นๆ{' '}
+                                        {formatBaht(s.other_cost)}
+                                        {s.note ? ` · ${s.note}` : ''}
+                                      </p>
                                     </div>
-                                  )
-                                })
-                              : item.transactionIds.map((id) => {
+                                    <span className="shrink-0 font-semibold text-rose-600">
+                                      {formatBaht(calc.totalCost)}
+                                    </span>
+                                  </div>
+                                )
+                              })
+                            ) : (
+                              <>
+                                {item.transactionIds.map((id) => {
                                   const tx = txMap.get(id)
                                   if (!tx) return null
                                   return (
@@ -574,6 +678,35 @@ export function SummaryPage() {
                                     </div>
                                   )
                                 })}
+                                {item.allocationSpendIds.map((id) => {
+                                  const sp = spendMap.get(id)
+                                  if (!sp) return null
+                                  return (
+                                    <div
+                                      key={id}
+                                      className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-1.5 last:border-b-0 last:pb-0"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="font-medium text-[#1A1A1A]">
+                                          {formatThaiDate(sp.date)} ·{' '}
+                                          <span className="text-[#B85A33]">
+                                            {SOURCE_LABEL[sp.source_type]}
+                                          </span>
+                                        </p>
+                                        {sp.note && (
+                                          <p className="truncate text-[11px] text-[#4B5563]">
+                                            {sp.note}
+                                          </p>
+                                        )}
+                                      </div>
+                                      <span className="shrink-0 font-semibold text-rose-600">
+                                        {formatBaht(sp.amount)}
+                                      </span>
+                                    </div>
+                                  )
+                                })}
+                              </>
+                            )}
                           </div>
                         )}
                       </li>
@@ -612,15 +745,15 @@ export function SummaryPage() {
             onSubmit={handleSaveBudget}
             className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[#1A1A1A]">
-                ตั้งงบประมาณเดือน {formatThaiMonth(selectedMonth)}
+                ตั้งงบ/กระเป๋าหมวดเดือน {formatThaiMonth(selectedMonth)}
               </h2>
               {budgetStatuses.length === 0 && prevMonthBudgets.length > 0 && (
                 <button
                   type="button"
                   onClick={handleCopyPrevBudgets}
-                  className="text-[11px] font-semibold text-[#E8622A] hover:underline"
+                  className="text-[11px] font-semibold text-[#CE6B42] hover:underline"
                 >
                   ใช้ค่าเดือนก่อน ({prevMonthBudgets.length})
                 </button>
@@ -635,7 +768,7 @@ export function SummaryPage() {
                 <select
                   value={budgetCategoryId}
                   onChange={(e) => setBudgetCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 >
                   {expenseCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -657,7 +790,7 @@ export function SummaryPage() {
                   onChange={(e) => setBudgetLimit(e.target.value)}
                   placeholder="3000"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
             </div>
@@ -674,20 +807,30 @@ export function SummaryPage() {
             <button
               type="submit"
               disabled={expenseCategories.length === 0}
-              className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E] disabled:opacity-50"
+              className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33] disabled:opacity-50"
             >
               บันทึกงบประมาณ
             </button>
           </form>
 
           <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-[#1A1A1A]">
-              ติดตามงบประมาณ ({budgetStatuses.length} หมวด)
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#1A1A1A]">
+                กระเป๋าหมวดเงิน ({budgetStatuses.length} หมวด)
+              </h3>
+              <button
+                type="button"
+                onClick={() => openSpendModal()}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#CE6B42] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B85A33]"
+              >
+                <MinusCircle className="h-3.5 w-3.5" />
+                หักใช้เงิน
+              </button>
+            </div>
 
             {budgetStatuses.length === 0 ? (
               <p className="py-6 text-center text-xs text-[#9CA3AF]">
-                ยังไม่ได้ตั้งงบประมาณในเดือนนี้ (ตั้งไว้เพื่อรับแจ้งเตือนเมื่อใช้ถึง 80%)
+                ยังไม่ได้ตั้งงบประมาณในเดือนนี้ (ตั้งไว้เพื่อหักใช้เงินและรับแจ้งเตือนเมื่อถึง 80%)
               </p>
             ) : (
               <ul className="space-y-3">
@@ -718,18 +861,27 @@ export function SummaryPage() {
                             </span>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm('ลบงบประมาณหมวดนี้ใช่ไหม?')) {
-                              void deleteBudget(b.budgetId)
-                            }
-                          }}
-                          className="rounded-lg p-1 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
-                          aria-label="ลบงบประมาณ"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openSpendModal(b.categoryId)}
+                            className="rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#B85A33] hover:bg-orange-50"
+                          >
+                            หักใช้เงิน
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('ลบงบประมาณหมวดนี้ใช่ไหม?')) {
+                                void deleteBudget(b.budgetId)
+                              }
+                            }}
+                            className="rounded-lg p-1 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
+                            aria-label="ลบงบประมาณ"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
@@ -770,44 +922,110 @@ export function SummaryPage() {
               </ul>
             )}
           </div>
+
+          {/* 5. ประวัติการหักเงิน (allocationSpends) */}
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#1A1A1A]">
+                ประวัติการหักเงิน ({monthSpends.length})
+              </h3>
+              <span className="text-[11px] text-[#4B5563]">
+                ลบเพื่อคืนยอดเข้ากระเป๋า
+              </span>
+            </div>
+
+            {monthSpends.length === 0 ? (
+              <p className="py-5 text-center text-xs text-[#9CA3AF]">
+                ยังไม่มีประวัติการหักใช้เงินในเดือนนี้
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E5E7EB]">
+                {monthSpends.map((sp) => {
+                  const cat = categoryMap.get(sp.category_id)
+                  return (
+                    <li
+                      key={sp.id}
+                      className="flex items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-start gap-2">
+                        <span
+                          className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: cat?.color ?? '#CE6B42' }}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-sm font-medium text-[#1A1A1A]">
+                              {cat?.name ?? 'ไม่ระบุหมวด'}
+                            </p>
+                            <span className="rounded-full bg-[#FBF1EC] px-2 py-0.5 text-[10px] font-medium text-[#B85A33]">
+                              {SOURCE_LABEL[sp.source_type]}
+                            </span>
+                          </div>
+                          <p className="truncate text-[11px] text-[#4B5563]">
+                            {formatThaiDate(sp.date)}
+                            {sp.note ? ` · ${sp.note}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="text-sm font-semibold text-rose-600">
+                          -{formatBaht(sp.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRefundSpend(sp)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1 text-[10px] font-medium text-[#4B5563] hover:bg-rose-50 hover:text-rose-600"
+                          title="ลบและคืนยอดเข้ากระเป๋า"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          คืนยอด
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         </>
       )}
 
       {tab === 'yearly' && (
         <>
-          <div className="space-y-3 rounded-2xl bg-gradient-to-br from-[#E8622A] to-[#C84D1B] p-4 text-white shadow-sm">
+          <div className="space-y-3 rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-orange-100">
+              <span className="text-xs font-medium text-[#4B5563]">
                 เงินเหลือทั้งปี พ.ศ. {toBuddhistYear(selectedYear)}
               </span>
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/30"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#CE6B42] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B85A33]"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 ส่งออก Excel
               </button>
             </div>
-            <p className="text-2xl font-bold">
+            <p className="text-2xl font-bold text-[#1A1A1A]">
               {formatBaht(yearlySummary.totalBalance)}
             </p>
-            <div className="grid grid-cols-3 gap-2 border-t border-white/20 pt-2.5 text-xs">
+            <div className="grid grid-cols-3 gap-2 border-t border-[#EED8CC] pt-2.5 text-xs">
               <div>
-                <span className="text-[11px] text-orange-100">รายรับทั้งปี</span>
-                <p className="font-bold">
+                <span className="text-[11px] text-[#4B5563]">รายรับทั้งปี</span>
+                <p className="font-bold text-emerald-600">
                   {formatBaht(yearlySummary.totalIncome)}
                 </p>
               </div>
               <div>
-                <span className="text-[11px] text-orange-100">รายจ่ายทั้งปี</span>
-                <p className="font-bold">
+                <span className="text-[11px] text-[#4B5563]">รายจ่ายทั้งปี</span>
+                <p className="font-bold text-rose-600">
                   {formatBaht(yearlySummary.totalExpense)}
                 </p>
               </div>
               <div>
-                <span className="text-[11px] text-orange-100">สุทธิ Grab</span>
-                <p className="font-bold">
+                <span className="text-[11px] text-[#4B5563]">สุทธิ Grab</span>
+                <p className="font-bold text-[#1A1A1A]">
                   {formatBaht(yearlySummary.grabNetIncome)}
                 </p>
               </div>
@@ -876,6 +1094,14 @@ export function SummaryPage() {
           </div>
         </>
       )}
+
+      <PocketSpendModal
+        open={spendModalOpen}
+        categories={categories}
+        initialCategoryId={spendModalCategoryId}
+        onClose={() => setSpendModalOpen(false)}
+        onSaved={(msg) => setBudgetFeedback(msg)}
+      />
     </section>
   )
 }

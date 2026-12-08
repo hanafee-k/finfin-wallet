@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type {
   AccountRecord,
+  AllocationSpendRecord,
   BudgetRecord,
   CategoryRecord,
   GoalRecord,
   GrabShiftRecord,
+  InstallmentRecord,
   RecurringRecord,
   TransactionRecord,
 } from '../db'
 import {
   buildRecurringTransactionDate,
+  buildUnifiedHistory,
   computeAccountBalances,
   computeBudgetStatuses,
   computeGoalProgress,
@@ -17,6 +20,7 @@ import {
   computeGrabShift,
   computeGrabSummary,
   computeGrabWeekdayStats,
+  computeInstallmentStats,
   computeMonthlySummary,
   computeRecurringInstanceUuid,
   computeYearlySummary,
@@ -432,5 +436,111 @@ describe('Phase 3: accounts, goals, and yearly summary', () => {
     expect(yearly.totalBalance).toBe(8300)
     expect(yearly.grabNetIncome).toBe(800)
     expect(yearly.grabTrips).toBe(10)
+  })
+})
+
+describe('Allocation spends, installments, and unified history', () => {
+  const categories: CategoryRecord[] = [
+    {
+      ...baseMeta,
+      id: 'c-bill',
+      name: 'ค่าบิล & ที่พัก',
+      type: 'expense',
+      color: '#CE6B42',
+      is_archived: false,
+    },
+    {
+      ...baseMeta,
+      id: 'c-sal',
+      name: 'เงินเดือน',
+      type: 'income',
+      color: '#10b981',
+      is_archived: false,
+    },
+  ]
+
+  it('deducts allocationSpends from category budget remaining and restores when deleted', () => {
+    const budgets: BudgetRecord[] = [
+      { ...baseMeta, id: 'b1', category_id: 'c-bill', month: '2026-12', limit_amount: 1000 },
+    ]
+    const spends: AllocationSpendRecord[] = [
+      { ...baseMeta, id: 's1', category_id: 'c-bill', amount: 320, date: '2026-12-08', note: 'ค่าไฟ', source_type: 'fixed_expense', source_id: 'f1' },
+      { ...baseMeta, id: 's2', category_id: 'c-bill', amount: 500, date: '2026-12-08', note: 'ค่าน้ำ', source_type: 'manual', source_id: null },
+    ]
+    const activeStatus = computeBudgetStatuses('2026-12', budgets, [], categories, spends)
+    expect(activeStatus[0].spentAmount).toBe(820)
+    expect(activeStatus[0].remainingAmount).toBe(180)
+    expect(activeStatus[0].status).toBe('warning')
+
+    // Soft-delete s2 (refund)
+    const refundedSpends = [spends[0], { ...spends[1], deleted: true }]
+    const refundedStatus = computeBudgetStatuses('2026-12', budgets, [], categories, refundedSpends)
+    expect(refundedStatus[0].spentAmount).toBe(320)
+    expect(refundedStatus[0].remainingAmount).toBe(680)
+    expect(refundedStatus[0].status).toBe('ok')
+  })
+
+  it('computes installment remaining terms, remaining balance, and completed status', () => {
+    const activeItem: InstallmentRecord = {
+      ...baseMeta,
+      id: 'i1',
+      name: 'iPhone ผ่อน 0%',
+      monthly_amount: 1500,
+      total_installments: 10,
+      paid_installments: 4,
+      due_day: 5,
+      category_id: 'c-bill',
+      note: '',
+      last_paid_month: '2026-12',
+    }
+    expect(computeInstallmentStats(activeItem)).toEqual({
+      remainingInstallments: 6,
+      remainingAmount: 9000,
+      isCompleted: false,
+      progressPercent: 40,
+    })
+
+    const doneItem: InstallmentRecord = {
+      ...activeItem,
+      paid_installments: 10,
+    }
+    expect(computeInstallmentStats(doneItem)).toEqual({
+      remainingInstallments: 0,
+      remainingAmount: 0,
+      isCompleted: true,
+      progressPercent: 100,
+    })
+  })
+
+  it('builds searchable month-grouped unified history across income, expense, and allocation spends', () => {
+    const txs: TransactionRecord[] = [
+      { ...baseMeta, id: 't1', category_id: 'c-sal', type: 'income', amount: 15000, date: '2026-12-01', note: 'เงินเดือน ธ.ค.' },
+      { ...baseMeta, id: 't2', category_id: 'c-bill', type: 'expense', amount: 200, date: '2026-11-20', note: 'ค่าเดินทาง' },
+    ]
+    const spends: AllocationSpendRecord[] = [
+      { ...baseMeta, id: 's1', category_id: 'c-bill', amount: 320, date: '2026-12-08', note: 'ค่าไฟ', source_type: 'fixed_expense', source_id: 'f1' },
+    ]
+    const groups = buildUnifiedHistory({
+      transactions: txs,
+      allocationSpends: spends,
+      grabShifts: [],
+      categories,
+      filterType: 'all',
+    })
+    expect(groups).toHaveLength(2)
+    expect(groups[0].month).toBe('2026-12')
+    expect(groups[0].totalIncome).toBe(15000)
+    expect(groups[0].totalExpense).toBe(320)
+    expect(groups[1].month).toBe('2026-11')
+
+    const searched = buildUnifiedHistory({
+      transactions: txs,
+      allocationSpends: spends,
+      grabShifts: [],
+      categories,
+      searchQuery: 'ค่าไฟ',
+    })
+    expect(searched).toHaveLength(1)
+    expect(searched[0].items[0].amount).toBe(320)
   })
 })

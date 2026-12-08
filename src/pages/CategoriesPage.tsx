@@ -42,7 +42,7 @@ import {
 import { cn, formatBaht, formatThaiDate } from '../lib/format'
 
 const COLOR_PALETTE = [
-  '#E8622A',
+  '#CE6B42',
   '#f97316',
   '#ef4444',
   '#ec4899',
@@ -330,11 +330,11 @@ export function CategoriesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="ชื่อหมวดหมู่ เช่น ค่ากาแฟ"
-                className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-xl bg-[#E8622A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D4531E]"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#CE6B42] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B85A33]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 เพิ่ม
@@ -389,12 +389,12 @@ export function CategoriesPage() {
                             type="text"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            className="flex-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                            className="flex-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                           />
                           <button
                             type="button"
                             onClick={() => saveEditCategory(cat.id)}
-                            className="rounded-lg bg-[#E8622A] p-1.5 text-white"
+                            className="rounded-lg bg-[#CE6B42] p-1.5 text-white"
                             aria-label="บันทึก"
                           >
                             <Check className="h-4 w-4" />
@@ -488,7 +488,7 @@ export function CategoriesPage() {
 
       {mainTab === 'accounts' && (
         <>
-          <div className="rounded-2xl border border-[#E8622A]/25 bg-[#FFF4EF] p-4 shadow-sm">
+          <div className="rounded-2xl border border-[#CE6B42]/25 bg-[#FBF1EC] p-4 shadow-sm">
             <p className="text-xs font-medium text-[#4B5563]">
               ยอดรวมทุกกระเป๋า
             </p>
@@ -525,7 +525,7 @@ export function CategoriesPage() {
                   <button
                     type="button"
                     onClick={() => void seedStarterAccounts()}
-                    className="text-xs font-semibold text-[#E8622A] hover:underline"
+                    className="text-xs font-semibold text-[#CE6B42] hover:underline"
                   >
                     สร้างชุดเริ่มต้น (3 กระเป๋า)
                   </button>
@@ -544,7 +544,7 @@ export function CategoriesPage() {
                     className={cn(
                       'flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-semibold',
                       accType === t
-                        ? 'border-[#E8622A] bg-[#FFF4EF] text-[#C84D1B]'
+                        ? 'border-[#CE6B42] bg-[#FBF1EC] text-[#B85A33]'
                         : 'border-[#E5E7EB] text-[#4B5563]',
                     )}
                   >
@@ -566,7 +566,7 @@ export function CategoriesPage() {
                   onChange={(e) => setAccName(e.target.value)}
                   placeholder="เช่น กสิกร, TrueMoney"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
               <div>
@@ -580,7 +580,7 @@ export function CategoriesPage() {
                   value={accInitial}
                   onChange={(e) => setAccInitial(e.target.value)}
                   placeholder="0"
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
             </div>
@@ -591,7 +591,7 @@ export function CategoriesPage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E]"
+              className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33]"
             >
               {editingAccId ? 'บันทึกการแก้ไข' : 'เพิ่มบัญชี/กระเป๋า'}
             </button>
@@ -615,7 +615,7 @@ export function CategoriesPage() {
                       className="flex items-center justify-between gap-2 py-2.5"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF4EF] text-[#E8622A]">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FBF1EC] text-[#CE6B42]">
                           <Icon className="h-4 w-4" />
                         </span>
                         <div>
@@ -690,7 +690,7 @@ export function CategoriesPage() {
                   setGoalName('กองทุนซ่อมรถ / เปลี่ยนยาง')
                   setGoalTarget('5000')
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-[#E8622A] hover:bg-[#FFF4EF]"
+                className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-[#CE6B42] hover:bg-[#FBF1EC]"
               >
                 <Wrench className="h-3 w-3" />
                 กองทุนซ่อมรถ
@@ -707,7 +707,7 @@ export function CategoriesPage() {
                 onChange={(e) => setGoalName(e.target.value)}
                 placeholder="เช่น กองทุนซ่อมรถ, เงินสำรองฉุกเฉิน"
                 required
-                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
               />
             </div>
 
@@ -725,7 +725,7 @@ export function CategoriesPage() {
                   onChange={(e) => setGoalTarget(e.target.value)}
                   placeholder="5000"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
               <div>
@@ -740,7 +740,7 @@ export function CategoriesPage() {
                   value={goalSaved}
                   onChange={(e) => setGoalSaved(e.target.value)}
                   placeholder="0"
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
               <div>
@@ -751,7 +751,7 @@ export function CategoriesPage() {
                   type="date"
                   value={goalDeadline}
                   onChange={(e) => setGoalDeadline(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2 py-2 text-[11px] text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2 py-2 text-[11px] text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                 />
               </div>
             </div>
@@ -762,7 +762,7 @@ export function CategoriesPage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E]"
+              className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33]"
             >
               เพิ่มเป้าหมาย
             </button>
@@ -770,7 +770,7 @@ export function CategoriesPage() {
 
           <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#1A1A1A]">
-              <PiggyBank className="h-4 w-4 text-[#E8622A]" />
+              <PiggyBank className="h-4 w-4 text-[#CE6B42]" />
               เป้าหมายทั้งหมด ({goals.length})
             </h3>
 
@@ -819,7 +819,7 @@ export function CategoriesPage() {
                         <div
                           className={cn(
                             'h-full rounded-full transition-all',
-                            prog.isCompleted ? 'bg-emerald-500' : 'bg-[#E8622A]',
+                            prog.isCompleted ? 'bg-emerald-500' : 'bg-[#CE6B42]',
                           )}
                           style={{ width: `${prog.percent}%` }}
                         />
@@ -829,14 +829,14 @@ export function CategoriesPage() {
                         <button
                           type="button"
                           onClick={() => void handleDeposit(g.id, 100)}
-                          className="rounded-lg border border-[#E8622A]/30 bg-[#FFF4EF] px-2.5 py-1 text-[11px] font-semibold text-[#C84D1B] hover:bg-orange-50"
+                          className="rounded-lg border border-[#CE6B42]/30 bg-[#FBF1EC] px-2.5 py-1 text-[11px] font-semibold text-[#B85A33] hover:bg-orange-50"
                         >
                           +฿100
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeposit(g.id, 500)}
-                          className="rounded-lg border border-[#E8622A]/30 bg-[#FFF4EF] px-2.5 py-1 text-[11px] font-semibold text-[#C84D1B] hover:bg-orange-50"
+                          className="rounded-lg border border-[#CE6B42]/30 bg-[#FBF1EC] px-2.5 py-1 text-[11px] font-semibold text-[#B85A33] hover:bg-orange-50"
                         >
                           +฿500
                         </button>
@@ -852,7 +852,7 @@ export function CategoriesPage() {
                             }))
                           }
                           placeholder="ยอดอื่น"
-                          className="w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+                          className="w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
                         />
                         {Number(draft) > 0 && (
                           <button
@@ -860,7 +860,7 @@ export function CategoriesPage() {
                             onClick={() =>
                               void handleDeposit(g.id, Number(draft))
                             }
-                            className="rounded-lg bg-[#E8622A] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            className="rounded-lg bg-[#CE6B42] px-2.5 py-1 text-[11px] font-semibold text-white"
                           >
                             เติม
                           </button>

@@ -23,7 +23,7 @@ export function Layout() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-[#F7F6F3] shadow-sm">
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E8622A] text-white shadow-sm">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#CE6B42] text-white shadow-sm">
             <Wallet className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
@@ -54,7 +54,7 @@ export function Layout() {
                   cn(
                     'flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors',
                     isActive
-                      ? 'text-[#E8622A]'
+                      ? 'text-[#CE6B42]'
                       : 'text-[#4B5563] hover:text-[#1A1A1A]',
                   )
                 }

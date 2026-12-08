@@ -234,37 +234,45 @@ export function GrabPage() {
         </button>
       </div>
 
-      <div className="rounded-2xl bg-gradient-to-br from-[#E8622A] to-[#C84D1B] p-4 text-white shadow-sm">
+      <div className="rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-4 shadow-sm">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs text-orange-100">
+          <span className="text-xs font-medium text-[#4B5563]">
             รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
             {stats.totalTrips} เที่ยว)
           </span>
         </div>
-        <p className="mt-1 text-2xl font-bold">{formatBaht(stats.totalNet)}</p>
-        <p className="mt-0.5 text-[11px] text-orange-100">
+        <p className="mt-1 text-2xl font-bold text-[#1A1A1A]">
+          {formatBaht(stats.totalNet)}
+        </p>
+        <p className="mt-0.5 text-[11px] text-[#4B5563]">
           รับรวม {formatBaht(stats.totalGross)} − ค่าใช้จ่าย{' '}
           {formatBaht(stats.totalCost)}
         </p>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/20 pt-3 text-xs">
-          <div className="rounded-xl bg-white/15 p-2.5">
-            <span className="text-[11px] text-orange-100">สุทธิ / วัน</span>
-            <p className="mt-0.5 font-bold">{formatBaht(stats.netPerDay)}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#EED8CC] pt-3 text-xs">
+          <div className="rounded-xl bg-white/90 p-2.5">
+            <span className="text-[11px] text-[#4B5563]">สุทธิ / วัน</span>
+            <p className="mt-0.5 font-bold text-[#1A1A1A]">
+              {formatBaht(stats.netPerDay)}
+            </p>
           </div>
-          <div className="rounded-xl bg-white/15 p-2.5">
-            <span className="text-[11px] text-orange-100">สุทธิ / ชั่วโมง</span>
-            <p className="mt-0.5 font-bold">{formatBaht(stats.netPerHour)}</p>
+          <div className="rounded-xl bg-white/90 p-2.5">
+            <span className="text-[11px] text-[#4B5563]">สุทธิ / ชั่วโมง</span>
+            <p className="mt-0.5 font-bold text-[#1A1A1A]">
+              {formatBaht(stats.netPerHour)}
+            </p>
           </div>
-          <div className="rounded-xl bg-white/15 p-2.5">
-            <span className="text-[11px] text-orange-100">สุทธิ / เที่ยว</span>
-            <p className="mt-0.5 font-bold">{formatBaht(stats.netPerTrip)}</p>
+          <div className="rounded-xl bg-white/90 p-2.5">
+            <span className="text-[11px] text-[#4B5563]">สุทธิ / เที่ยว</span>
+            <p className="mt-0.5 font-bold text-[#1A1A1A]">
+              {formatBaht(stats.netPerTrip)}
+            </p>
           </div>
-          <div className="rounded-xl bg-white/15 p-2.5">
-            <span className="text-[11px] text-orange-100">
+          <div className="rounded-xl bg-white/90 p-2.5">
+            <span className="text-[11px] text-[#4B5563]">
               ทิปเฉลี่ย / เที่ยว (ต่อกะ)
             </span>
-            <p className="mt-0.5 font-bold">
+            <p className="mt-0.5 font-bold text-[#1A1A1A]">
               {formatBaht(stats.avgTipPerTrip)} (
               {formatBaht(stats.avgTipPerShift)})
             </p>
@@ -276,7 +284,7 @@ export function GrabPage() {
       <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Target className="h-4 w-4 text-[#E8622A]" aria-hidden="true" />
+            <Target className="h-4 w-4 text-[#CE6B42]" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-[#1A1A1A]">
               เป้าหมายรายได้สุทธิวันนี้
             </h2>
@@ -287,7 +295,7 @@ export function GrabPage() {
               setGoalDraft(grabDailyTarget > 0 ? String(grabDailyTarget) : '')
               setEditingGoal((v) => !v)
             }}
-            className="text-xs font-semibold text-[#E8622A] hover:underline"
+            className="text-xs font-semibold text-[#CE6B42] hover:underline"
           >
             {editingGoal
               ? 'ปิด'
@@ -307,11 +315,11 @@ export function GrabPage() {
               value={goalDraft}
               onChange={(e) => setGoalDraft(e.target.value)}
               placeholder="เช่น 1200"
-              className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#E8622A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#D4531E]"
+              className="rounded-xl bg-[#CE6B42] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B85A33]"
             >
               บันทึก
             </button>
@@ -348,7 +356,7 @@ export function GrabPage() {
               <div
                 className={cn(
                   'h-full rounded-full transition-all',
-                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-[#E8622A]',
+                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-[#CE6B42]',
                 )}
                 style={{ width: `${dailyGoalProgress.percent}%` }}
               />
@@ -391,7 +399,7 @@ export function GrabPage() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
           />
         </div>
 
@@ -408,7 +416,7 @@ export function GrabPage() {
               value={fare}
               onChange={(e) => setFare(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
           </div>
           <div>
@@ -423,7 +431,7 @@ export function GrabPage() {
               value={tip}
               onChange={(e) => setTip(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
           </div>
           <div>
@@ -438,7 +446,7 @@ export function GrabPage() {
               value={bonus}
               onChange={(e) => setBonus(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
           </div>
         </div>
@@ -456,7 +464,7 @@ export function GrabPage() {
               value={trips}
               onChange={(e) => setTrips(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
           </div>
           <div>
@@ -471,7 +479,7 @@ export function GrabPage() {
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
             />
           </div>
         </div>
@@ -489,7 +497,7 @@ export function GrabPage() {
               value={fuelCost}
               onChange={(e) => setFuelCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#CE6B42]"
             />
           </div>
           <div>
@@ -504,7 +512,7 @@ export function GrabPage() {
               value={otherCost}
               onChange={(e) => setOtherCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#E8622A]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#CE6B42]"
             />
           </div>
         </div>
@@ -518,11 +526,11 @@ export function GrabPage() {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="เช่น วิ่งโซนเมือง กะเย็น"
-            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#E8622A]"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
           />
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-[#FFF4EF] px-3 py-2 text-xs">
+        <div className="flex items-center justify-between rounded-xl bg-[#FBF1EC] px-3 py-2 text-xs">
           <span className="text-[#4B5563]">
             สุทธิรอบนี้ (รับ {formatBaht(livePreview.grossIncome)} − จ่าย{' '}
             {formatBaht(livePreview.totalCost)})
@@ -539,7 +547,7 @@ export function GrabPage() {
 
         <button
           type="submit"
-          className="w-full rounded-xl bg-[#E8622A] py-2.5 text-sm font-semibold text-white hover:bg-[#D4531E]"
+          className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33]"
         >
           {editingId ? 'บันทึกการแก้ไขรอบขับ' : 'บันทึกรอบขับ Grab'}
         </button>
@@ -588,10 +596,10 @@ export function GrabPage() {
           </p>
         ) : (
           <>
-            <div className="rounded-xl bg-orange-50 p-3 text-xs text-[#1A1A1A]">
+            <div className="rounded-xl bg-[#FBF1EC] p-3 text-xs text-[#1A1A1A]">
               <p className="font-semibold">
                 {weekdayAnalysis.bestDay.fullLabel} ทำเงินเฉลี่ยดีที่สุด:{' '}
-                <span className="text-[#E8622A]">
+                <span className="text-[#B85A33]">
                   {formatBaht(weekdayAnalysis.bestDay.avgNetPerDay)}/วัน
                 </span>
               </p>
@@ -620,7 +628,7 @@ export function GrabPage() {
                         key={d.weekday}
                         fill={
                           d.weekday === weekdayAnalysis.bestDay?.weekday
-                            ? '#E8622A'
+                            ? '#CE6B42'
                             : '#CBD5E1'
                         }
                       />

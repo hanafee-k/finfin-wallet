@@ -1,10 +1,14 @@
 import {
   db,
   type AccountRecord,
+  type AllocationSpendRecord,
+  type AllocationSpendSource,
   type BudgetRecord,
   type CategoryRecord,
+  type FixedExpenseRecord,
   type GoalRecord,
   type GrabShiftRecord,
+  type InstallmentRecord,
   type RecurringRecord,
   type SyncTableName,
   type TransactionRecord,
@@ -176,6 +180,68 @@ export function normalizeRemoteGoal(row: Record<string, unknown>): GoalRecord {
   }
 }
 
+export function normalizeRemoteAllocationSpend(
+  row: Record<string, unknown>,
+): AllocationSpendRecord {
+  const sourceType: AllocationSpendSource =
+    row.source_type === 'fixed_expense' || row.source_type === 'installment'
+      ? row.source_type
+      : 'manual'
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    category_id: String(row.category_id),
+    amount: roundMoney(Number(row.amount ?? 0)),
+    date: String(row.date),
+    note: String(row.note ?? ''),
+    source_type: sourceType,
+    source_id: row.source_id ? String(row.source_id) : null,
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
+export function normalizeRemoteFixedExpense(
+  row: Record<string, unknown>,
+): FixedExpenseRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    name: String(row.name ?? ''),
+    preset_type: String(row.preset_type ?? 'other'),
+    amount: roundMoney(Number(row.amount ?? 0)),
+    due_day: Math.round(Number(row.due_day ?? 1)),
+    category_id: String(row.category_id),
+    note: String(row.note ?? ''),
+    last_paid_month: row.last_paid_month ? String(row.last_paid_month) : null,
+    last_paid_amount:
+      row.last_paid_amount !== null && row.last_paid_amount !== undefined
+        ? roundMoney(Number(row.last_paid_amount))
+        : null,
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
+export function normalizeRemoteInstallment(
+  row: Record<string, unknown>,
+): InstallmentRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    name: String(row.name ?? ''),
+    monthly_amount: roundMoney(Number(row.monthly_amount ?? 0)),
+    total_installments: Math.max(1, Math.round(Number(row.total_installments ?? 1))),
+    paid_installments: Math.max(0, Math.round(Number(row.paid_installments ?? 0))),
+    due_day: Math.round(Number(row.due_day ?? 1)),
+    category_id: String(row.category_id),
+    note: String(row.note ?? ''),
+    last_paid_month: row.last_paid_month ? String(row.last_paid_month) : null,
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
 export async function enqueueSyncChange(
   table: SyncTableName,
   recordId: string,
@@ -199,6 +265,9 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
     localBudgets,
     localRecurring,
     localGoals,
+    localSpends,
+    localFixed,
+    localInstallments,
   ] = await Promise.all([
     db.categories.where('user_id').equals(LOCAL_USER_ID).toArray(),
     db.accounts.where('user_id').equals(LOCAL_USER_ID).toArray(),
@@ -207,6 +276,9 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
     db.budgets.where('user_id').equals(LOCAL_USER_ID).toArray(),
     db.recurring.where('user_id').equals(LOCAL_USER_ID).toArray(),
     db.goals.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.allocation_spends.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.fixed_expenses.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    db.installments.where('user_id').equals(LOCAL_USER_ID).toArray(),
   ])
 
   if (
@@ -216,7 +288,10 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
     localShifts.length === 0 &&
     localBudgets.length === 0 &&
     localRecurring.length === 0 &&
-    localGoals.length === 0
+    localGoals.length === 0 &&
+    localSpends.length === 0 &&
+    localFixed.length === 0 &&
+    localInstallments.length === 0
   ) {
     return
   }
@@ -231,121 +306,44 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
       db.budgets,
       db.recurring,
       db.goals,
+      db.allocation_spends,
+      db.fixed_expenses,
+      db.installments,
       db.sync_queue,
     ],
     async () => {
-      if (localCats.length > 0) {
-        const updated = localCats.map((c) => ({
-          ...c,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.categories.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((c) => ({
-            key: `categories:${c.id}`,
-            table_name: 'categories' as const,
-            record_id: c.id,
-            queued_at: now,
-          })),
-        )
-      }
-      if (localAccs.length > 0) {
-        const updated = localAccs.map((a) => ({
-          ...a,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.accounts.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((a) => ({
-            key: `accounts:${a.id}`,
-            table_name: 'accounts' as const,
-            record_id: a.id,
-            queued_at: now,
-          })),
-        )
-      }
-      if (localTxs.length > 0) {
-        const updated = localTxs.map((t) => ({
-          ...t,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.transactions.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((t) => ({
-            key: `transactions:${t.id}`,
-            table_name: 'transactions' as const,
-            record_id: t.id,
-            queued_at: now,
-          })),
-        )
-      }
-      if (localShifts.length > 0) {
-        const updated = localShifts.map((g) => ({
-          ...g,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.grab_shifts.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((g) => ({
-            key: `grab_shifts:${g.id}`,
-            table_name: 'grab_shifts' as const,
-            record_id: g.id,
-            queued_at: now,
-          })),
-        )
-      }
-      if (localBudgets.length > 0) {
-        const updated = localBudgets.map((b) => ({
-          ...b,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.budgets.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((b) => ({
-            key: `budgets:${b.id}`,
-            table_name: 'budgets' as const,
-            record_id: b.id,
-            queued_at: now,
-          })),
-        )
-      }
-      if (localRecurring.length > 0) {
-        const updated = localRecurring.map((r) => ({
+      const adopt = async <T extends { id: string; user_id: string; updated_at: string }>(
+        table: { bulkPut: (rows: T[]) => Promise<unknown> },
+        tableName: SyncTableName,
+        rows: T[],
+      ) => {
+        if (rows.length === 0) return
+        const updated = rows.map((r) => ({
           ...r,
           user_id: userId,
           updated_at: now,
         }))
-        await db.recurring.bulkPut(updated)
+        await table.bulkPut(updated)
         await db.sync_queue.bulkPut(
           updated.map((r) => ({
-            key: `recurring:${r.id}`,
-            table_name: 'recurring' as const,
+            key: `${tableName}:${r.id}`,
+            table_name: tableName,
             record_id: r.id,
             queued_at: now,
           })),
         )
       }
-      if (localGoals.length > 0) {
-        const updated = localGoals.map((g) => ({
-          ...g,
-          user_id: userId,
-          updated_at: now,
-        }))
-        await db.goals.bulkPut(updated)
-        await db.sync_queue.bulkPut(
-          updated.map((g) => ({
-            key: `goals:${g.id}`,
-            table_name: 'goals' as const,
-            record_id: g.id,
-            queued_at: now,
-          })),
-        )
-      }
+
+      await adopt(db.categories, 'categories', localCats)
+      await adopt(db.accounts, 'accounts', localAccs)
+      await adopt(db.transactions, 'transactions', localTxs)
+      await adopt(db.grab_shifts, 'grab_shifts', localShifts)
+      await adopt(db.budgets, 'budgets', localBudgets)
+      await adopt(db.recurring, 'recurring', localRecurring)
+      await adopt(db.goals, 'goals', localGoals)
+      await adopt(db.allocation_spends, 'allocation_spends', localSpends)
+      await adopt(db.fixed_expenses, 'fixed_expenses', localFixed)
+      await adopt(db.installments, 'installments', localInstallments)
     },
   )
 }
@@ -420,8 +418,6 @@ export async function syncWithSupabase(userId: string): Promise<void> {
 
       await migrateLocalRecordsToUser(userId)
 
-      // 1. Push queued local changes in foreign-key order:
-      // categories & accounts -> transactions -> budgets -> recurring -> grab_shifts -> goals
       const queueItems = await db.sync_queue.toArray()
       const idsFor = (table: SyncTableName) =>
         queueItems.filter((q) => q.table_name === table).map((q) => q.record_id)
@@ -433,6 +429,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       const recurringIds = idsFor('recurring')
       const shiftIds = idsFor('grab_shifts')
       const goalIds = idsFor('goals')
+      const spendIds = idsFor('allocation_spends')
+      const fixedIds = idsFor('fixed_expenses')
+      const installmentIds = idsFor('installments')
 
       if (catIds.length > 0) {
         const rows = (await db.categories.bulkGet(catIds)).filter(
@@ -537,6 +536,77 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         }
       }
 
+      if (spendIds.length > 0) {
+        const rows = (await db.allocation_spends.bulkGet(spendIds)).filter(
+          (r): r is AllocationSpendRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
+          )
+          const { error } = await supabase.from('allocation_spends').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              amount: roundMoney(r.amount),
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
+      if (fixedIds.length > 0) {
+        const rows = (await db.fixed_expenses.bulkGet(fixedIds)).filter(
+          (r): r is FixedExpenseRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
+          )
+          const { error } = await supabase.from('fixed_expenses').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              amount: roundMoney(r.amount),
+              due_day: Math.round(r.due_day),
+              last_paid_amount:
+                r.last_paid_amount !== null
+                  ? roundMoney(r.last_paid_amount)
+                  : null,
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
+      if (installmentIds.length > 0) {
+        const rows = (await db.installments.bulkGet(installmentIds)).filter(
+          (r): r is InstallmentRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
+          )
+          const { error } = await supabase.from('installments').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              monthly_amount: roundMoney(r.monthly_amount),
+              total_installments: Math.round(r.total_installments),
+              paid_installments: Math.round(r.paid_installments),
+              due_day: Math.round(r.due_day),
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
       if (shiftIds.length > 0) {
         const rows = (await db.grab_shifts.bulkGet(shiftIds)).filter(
           (r): r is GrabShiftRecord => Boolean(r),
@@ -586,74 +656,37 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       // 2. Pull remote changes since last sync (or all rows on first sync)
       const since = getLastSyncTimestamp(userId)
 
-      let catQuery = supabase
-        .from('categories')
-        .select('*')
-        .eq('user_id', userId)
-      let accQuery = supabase.from('accounts').select('*').eq('user_id', userId)
-      let txQuery = supabase
-        .from('transactions')
-        .select('*')
-        .eq('user_id', userId)
-      let shiftQuery = supabase
-        .from('grab_shifts')
-        .select('*')
-        .eq('user_id', userId)
-      let budgetQuery = supabase
-        .from('budgets')
-        .select('*')
-        .eq('user_id', userId)
-      let recurringQuery = supabase
-        .from('recurring')
-        .select('*')
-        .eq('user_id', userId)
-      let goalQuery = supabase.from('goals').select('*').eq('user_id', userId)
-
-      if (since) {
-        catQuery = catQuery.gte('updated_at', since)
-        accQuery = accQuery.gte('updated_at', since)
-        txQuery = txQuery.gte('updated_at', since)
-        shiftQuery = shiftQuery.gte('updated_at', since)
-        budgetQuery = budgetQuery.gte('updated_at', since)
-        recurringQuery = recurringQuery.gte('updated_at', since)
-        goalQuery = goalQuery.gte('updated_at', since)
+      const pullTable = async (tableName: SyncTableName) => {
+        let q = supabase!.from(tableName).select('*').eq('user_id', userId)
+        if (since) q = q.gte('updated_at', since)
+        const res = await q
+        if (res.error) throw res.error
+        return res.data ?? []
       }
 
       const [
-        catRes,
-        accRes,
-        txRes,
-        shiftRes,
-        budgetRes,
-        recurringRes,
-        goalRes,
+        catData,
+        accData,
+        txData,
+        shiftData,
+        budgetData,
+        recurringData,
+        goalData,
+        spendData,
+        fixedData,
+        installmentData,
       ] = await Promise.all([
-        catQuery,
-        accQuery,
-        txQuery,
-        shiftQuery,
-        budgetQuery,
-        recurringQuery,
-        goalQuery,
+        pullTable('categories'),
+        pullTable('accounts'),
+        pullTable('transactions'),
+        pullTable('grab_shifts'),
+        pullTable('budgets'),
+        pullTable('recurring'),
+        pullTable('goals'),
+        pullTable('allocation_spends'),
+        pullTable('fixed_expenses'),
+        pullTable('installments'),
       ])
-
-      if (catRes.error) throw catRes.error
-      if (accRes.error) throw accRes.error
-      if (txRes.error) throw txRes.error
-      if (shiftRes.error) throw shiftRes.error
-      if (budgetRes.error) throw budgetRes.error
-      if (recurringRes.error) throw recurringRes.error
-      if (goalRes.error) throw goalRes.error
-
-      const remoteCats = (catRes.data ?? []).map(normalizeRemoteCategory)
-      const remoteAccs = (accRes.data ?? []).map(normalizeRemoteAccount)
-      const remoteTxs = (txRes.data ?? []).map(normalizeRemoteTransaction)
-      const remoteShifts = (shiftRes.data ?? []).map(normalizeRemoteGrabShift)
-      const remoteBudgets = (budgetRes.data ?? []).map(normalizeRemoteBudget)
-      const remoteRecurring = (recurringRes.data ?? []).map(
-        normalizeRemoteRecurring,
-      )
-      const remoteGoals = (goalRes.data ?? []).map(normalizeRemoteGoal)
 
       const [
         localCats,
@@ -663,6 +696,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         localBudgets,
         localRecurring,
         localGoals,
+        localSpends,
+        localFixed,
+        localInstallments,
       ] = await Promise.all([
         db.categories.toArray(),
         db.accounts.toArray(),
@@ -671,18 +707,51 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         db.budgets.toArray(),
         db.recurring.toArray(),
         db.goals.toArray(),
+        db.allocation_spends.toArray(),
+        db.fixed_expenses.toArray(),
+        db.installments.toArray(),
       ])
 
-      const catWinners = resolveMergeWinners(localCats, remoteCats)
-      const accWinners = resolveMergeWinners(localAccs, remoteAccs)
-      const txWinners = resolveMergeWinners(localTxs, remoteTxs)
-      const shiftWinners = resolveMergeWinners(localShifts, remoteShifts)
-      const budgetWinners = resolveMergeWinners(localBudgets, remoteBudgets)
+      const catWinners = resolveMergeWinners(
+        localCats,
+        catData.map(normalizeRemoteCategory),
+      )
+      const accWinners = resolveMergeWinners(
+        localAccs,
+        accData.map(normalizeRemoteAccount),
+      )
+      const txWinners = resolveMergeWinners(
+        localTxs,
+        txData.map(normalizeRemoteTransaction),
+      )
+      const shiftWinners = resolveMergeWinners(
+        localShifts,
+        shiftData.map(normalizeRemoteGrabShift),
+      )
+      const budgetWinners = resolveMergeWinners(
+        localBudgets,
+        budgetData.map(normalizeRemoteBudget),
+      )
       const recurringWinners = resolveMergeWinners(
         localRecurring,
-        remoteRecurring,
+        recurringData.map(normalizeRemoteRecurring),
       )
-      const goalWinners = resolveMergeWinners(localGoals, remoteGoals)
+      const goalWinners = resolveMergeWinners(
+        localGoals,
+        goalData.map(normalizeRemoteGoal),
+      )
+      const spendWinners = resolveMergeWinners(
+        localSpends,
+        spendData.map(normalizeRemoteAllocationSpend),
+      )
+      const fixedWinners = resolveMergeWinners(
+        localFixed,
+        fixedData.map(normalizeRemoteFixedExpense),
+      )
+      const installmentWinners = resolveMergeWinners(
+        localInstallments,
+        installmentData.map(normalizeRemoteInstallment),
+      )
 
       await db.transaction(
         'rw',
@@ -694,6 +763,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
           db.budgets,
           db.recurring,
           db.goals,
+          db.allocation_spends,
+          db.fixed_expenses,
+          db.installments,
         ],
         async () => {
           if (catWinners.length > 0) await db.categories.bulkPut(catWinners)
@@ -709,10 +781,18 @@ export async function syncWithSupabase(userId: string): Promise<void> {
             await db.recurring.bulkPut(recurringWinners)
           }
           if (goalWinners.length > 0) await db.goals.bulkPut(goalWinners)
+          if (spendWinners.length > 0) {
+            await db.allocation_spends.bulkPut(spendWinners)
+          }
+          if (fixedWinners.length > 0) {
+            await db.fixed_expenses.bulkPut(fixedWinners)
+          }
+          if (installmentWinners.length > 0) {
+            await db.installments.bulkPut(installmentWinners)
+          }
         },
       )
 
-      // 3. If brand new user has zero categories after initial pull, seed defaults & push
       const seeded = await ensureDefaultCategories(userId, true)
       if (seeded) {
         syncQueuedAgain = true
@@ -749,6 +829,9 @@ export async function clearLocalDatabase(): Promise<void> {
       db.budgets,
       db.recurring,
       db.goals,
+      db.allocation_spends,
+      db.fixed_expenses,
+      db.installments,
       db.sync_queue,
     ],
     async () => {
@@ -759,6 +842,9 @@ export async function clearLocalDatabase(): Promise<void> {
       await db.budgets.clear()
       await db.recurring.clear()
       await db.goals.clear()
+      await db.allocation_spends.clear()
+      await db.fixed_expenses.clear()
+      await db.installments.clear()
       await db.sync_queue.clear()
     },
   )

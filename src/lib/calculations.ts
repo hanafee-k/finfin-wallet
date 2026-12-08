@@ -1,9 +1,11 @@
 import type {
   AccountRecord,
+  AllocationSpendRecord,
   BudgetRecord,
   CategoryRecord,
   GoalRecord,
   GrabShiftRecord,
+  InstallmentRecord,
   RecurringRecord,
   TransactionRecord,
 } from '../db'
@@ -128,6 +130,7 @@ export interface ExpenseCategoryBreakdownItem {
   percentage: number
   isGrabCost: boolean
   transactionIds: string[]
+  allocationSpendIds: string[]
   grabShiftIds: string[]
 }
 
@@ -154,6 +157,7 @@ function sumMonthTotals(
   month: string,
   transactions: readonly TransactionRecord[],
   grabShifts: readonly GrabShiftRecord[],
+  allocationSpends: readonly AllocationSpendRecord[] = [],
 ) {
   let txIncomeSatang = 0
   let txExpenseSatang = 0
@@ -167,6 +171,11 @@ function sumMonthTotals(
     } else {
       txExpenseSatang += toSatang(tx.amount)
     }
+  }
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.date.startsWith(month)) continue
+    txExpenseSatang += toSatang(spend.amount)
   }
 
   for (const shift of grabShifts) {
@@ -195,10 +204,16 @@ export function computeMonthlySummary(
   transactions: readonly TransactionRecord[],
   grabShifts: readonly GrabShiftRecord[],
   categories: readonly CategoryRecord[],
+  allocationSpends: readonly AllocationSpendRecord[] = [],
 ): MonthlySummaryResult {
   const previousMonth = shiftYearMonth(month, -1)
-  const curr = sumMonthTotals(month, transactions, grabShifts)
-  const prev = sumMonthTotals(previousMonth, transactions, grabShifts)
+  const curr = sumMonthTotals(month, transactions, grabShifts, allocationSpends)
+  const prev = sumMonthTotals(
+    previousMonth,
+    transactions,
+    grabShifts,
+    allocationSpends,
+  )
 
   const categoryMap = new Map<string, CategoryRecord>()
   for (const cat of categories) {
@@ -213,6 +228,7 @@ export function computeMonthlySummary(
       satang: number
       isGrabCost: boolean
       transactionIds: string[]
+      allocationSpendIds: string[]
       grabShiftIds: string[]
     }
   >()
@@ -235,6 +251,29 @@ export function computeMonthlySummary(
         satang,
         isGrabCost: false,
         transactionIds: [tx.id],
+        allocationSpendIds: [],
+        grabShiftIds: [],
+      })
+    }
+  }
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.date.startsWith(month)) continue
+    const cat = categoryMap.get(spend.category_id)
+    const key = spend.category_id
+    const existing = grouped.get(key)
+    const satang = toSatang(spend.amount)
+    if (existing) {
+      existing.satang += satang
+      existing.allocationSpendIds.push(spend.id)
+    } else {
+      grouped.set(key, {
+        name: cat?.name ?? 'ไม่ระบุหมวดหมู่',
+        color: cat?.color ?? '#64748b',
+        satang,
+        isGrabCost: false,
+        transactionIds: [],
+        allocationSpendIds: [spend.id],
         grabShiftIds: [],
       })
     }
@@ -252,10 +291,11 @@ export function computeMonthlySummary(
 
     grouped.set(GRAB_EXPENSE_CATEGORY_ID, {
       name: 'ค่าใช้จ่ายขับ Grab',
-      color: '#E8622A',
+      color: '#CE6B42',
       satang: curr.grabCostSatang,
       isGrabCost: true,
       transactionIds: [],
+      allocationSpendIds: [],
       grabShiftIds,
     })
   }
@@ -275,6 +315,7 @@ export function computeMonthlySummary(
           : 0,
       isGrabCost: item.isGrabCost,
       transactionIds: item.transactionIds,
+      allocationSpendIds: item.allocationSpendIds,
       grabShiftIds: item.grabShiftIds,
     }))
     .sort((a, b) => b.amount - a.amount)
@@ -319,6 +360,7 @@ export function computeBudgetStatuses(
   budgets: readonly BudgetRecord[],
   transactions: readonly TransactionRecord[],
   categories: readonly CategoryRecord[],
+  allocationSpends: readonly AllocationSpendRecord[] = [],
 ): BudgetStatusItem[] {
   const categoryMap = new Map(categories.map((c) => [c.id, c]))
   const spentSatangByCat = new Map<string, number>()
@@ -329,6 +371,12 @@ export function computeBudgetStatuses(
     }
     const prev = spentSatangByCat.get(tx.category_id) ?? 0
     spentSatangByCat.set(tx.category_id, prev + toSatang(tx.amount))
+  }
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.date.startsWith(month)) continue
+    const prev = spentSatangByCat.get(spend.category_id) ?? 0
+    spentSatangByCat.set(spend.category_id, prev + toSatang(spend.amount))
   }
 
   return budgets
@@ -759,6 +807,7 @@ export function computeYearlySummary(
   year: number,
   transactions: readonly TransactionRecord[],
   grabShifts: readonly GrabShiftRecord[],
+  allocationSpends: readonly AllocationSpendRecord[] = [],
 ): YearlySummaryResult {
   const yearPrefix = `${year}-`
   const monthBuckets = Array.from({ length: 12 }, () => ({
@@ -781,6 +830,13 @@ export function computeYearlySummary(
     } else {
       monthBuckets[mIdx].txExpenseSatang += satang
     }
+  }
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.date.startsWith(yearPrefix)) continue
+    const mIdx = Number(spend.date.slice(5, 7)) - 1
+    if (mIdx < 0 || mIdx > 11) continue
+    monthBuckets[mIdx].txExpenseSatang += toSatang(spend.amount)
   }
 
   for (const shift of grabShifts) {
@@ -833,4 +889,210 @@ export function computeYearlySummary(
     grabHours: Math.round(grabHours * 100) / 100,
     months,
   }
+}
+
+export interface InstallmentStats {
+  remainingInstallments: number
+  remainingAmount: number
+  isCompleted: boolean
+  progressPercent: number
+}
+
+export function computeInstallmentStats(
+  item: Pick<
+    InstallmentRecord,
+    'monthly_amount' | 'total_installments' | 'paid_installments'
+  >,
+): InstallmentStats {
+  const total = Math.max(1, Math.round(item.total_installments))
+  const paid = Math.max(0, Math.min(total, Math.round(item.paid_installments)))
+  const remainingInstallments = Math.max(0, total - paid)
+  const remainingAmount = fromSatang(
+    remainingInstallments * toSatang(item.monthly_amount),
+  )
+  return {
+    remainingInstallments,
+    remainingAmount,
+    isCompleted: remainingInstallments === 0,
+    progressPercent: Math.round((paid / total) * 1000) / 10,
+  }
+}
+
+export type UnifiedHistoryKind = 'transaction' | 'allocation_spend' | 'grab'
+
+export interface UnifiedHistoryItem {
+  id: string
+  kind: UnifiedHistoryKind
+  type: 'income' | 'expense'
+  date: string
+  month: string
+  title: string
+  subtitle: string
+  categoryColor: string
+  amount: number
+  updatedAt: string
+}
+
+export interface UnifiedHistoryMonthGroup {
+  month: string
+  totalIncome: number
+  totalExpense: number
+  items: UnifiedHistoryItem[]
+}
+
+export function buildUnifiedHistory(params: {
+  transactions: readonly TransactionRecord[]
+  allocationSpends: readonly AllocationSpendRecord[]
+  grabShifts: readonly GrabShiftRecord[]
+  categories: readonly CategoryRecord[]
+  accounts?: readonly AccountRecord[]
+  filterType?: 'all' | 'income' | 'expense'
+  searchQuery?: string
+}): UnifiedHistoryMonthGroup[] {
+  const {
+    transactions,
+    allocationSpends,
+    grabShifts,
+    categories,
+    accounts = [],
+    filterType = 'all',
+    searchQuery = '',
+  } = params
+
+  const catMap = new Map(categories.map((c) => [c.id, c]))
+  const accMap = new Map(accounts.map((a) => [a.id, a]))
+  const items: UnifiedHistoryItem[] = []
+
+  for (const tx of transactions) {
+    if (tx.deleted) continue
+    const cat = catMap.get(tx.category_id)
+    const acc = tx.account_id ? accMap.get(tx.account_id) : undefined
+    items.push({
+      id: tx.id,
+      kind: 'transaction',
+      type: tx.type,
+      date: tx.date,
+      month: tx.date.slice(0, 7),
+      title: cat?.name ?? 'ไม่ระบุหมวดหมู่',
+      subtitle: [acc?.name, tx.note].filter(Boolean).join(' · '),
+      categoryColor: cat?.color ?? '#9CA3AF',
+      amount: tx.amount,
+      updatedAt: tx.updated_at,
+    })
+  }
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted) continue
+    const cat = catMap.get(spend.category_id)
+    const sourceBadge =
+      spend.source_type === 'fixed_expense'
+        ? 'จ่ายประจำ'
+        : spend.source_type === 'installment'
+          ? 'ผ่อนชำระ'
+          : 'หักจากกระเป๋า'
+    items.push({
+      id: spend.id,
+      kind: 'allocation_spend',
+      type: 'expense',
+      date: spend.date,
+      month: spend.date.slice(0, 7),
+      title: cat?.name ?? 'หักจากกระเป๋า',
+      subtitle: [sourceBadge, spend.note].filter(Boolean).join(' · '),
+      categoryColor: cat?.color ?? '#CE6B42',
+      amount: spend.amount,
+      updatedAt: spend.updated_at,
+    })
+  }
+
+  for (const shift of grabShifts) {
+    if (shift.deleted) continue
+    const calc = computeGrabShift(shift)
+    if (calc.grossIncome > 0) {
+      items.push({
+        id: shift.id,
+        kind: 'grab',
+        type: 'income',
+        date: shift.date,
+        month: shift.date.slice(0, 7),
+        title: 'รายได้ขับ Grab',
+        subtitle: [
+          `ค่ารอบ ฿${shift.fare}`,
+          shift.tip > 0 ? `ทิป ฿${shift.tip}` : '',
+          shift.bonus > 0 ? `โบนัส ฿${shift.bonus}` : '',
+          shift.note,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        categoryColor: '#10b981',
+        amount: calc.grossIncome,
+        updatedAt: shift.updated_at,
+      })
+    }
+    if (calc.totalCost > 0) {
+      items.push({
+        id: `${shift.id}:cost`,
+        kind: 'grab',
+        type: 'expense',
+        date: shift.date,
+        month: shift.date.slice(0, 7),
+        title: 'ค่าใช้จ่ายขับ Grab',
+        subtitle: [
+          shift.fuel_cost > 0 ? `น้ำมัน ฿${shift.fuel_cost}` : '',
+          shift.other_cost > 0 ? `อื่นๆ ฿${shift.other_cost}` : '',
+          shift.note,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        categoryColor: '#CE6B42',
+        amount: calc.totalCost,
+        updatedAt: shift.updated_at,
+      })
+    }
+  }
+
+  const q = searchQuery.trim().toLowerCase()
+  const filtered = items.filter((item) => {
+    if (filterType !== 'all' && item.type !== filterType) return false
+    if (!q) return true
+    return (
+      item.title.toLowerCase().includes(q) ||
+      item.subtitle.toLowerCase().includes(q) ||
+      String(item.amount).includes(q) ||
+      item.date.includes(q)
+    )
+  })
+
+  filtered.sort((a, b) => {
+    const d = b.date.localeCompare(a.date)
+    return d !== 0 ? d : b.updatedAt.localeCompare(a.updatedAt)
+  })
+
+  const groupMap = new Map<
+    string,
+    { incomeSatang: number; expenseSatang: number; items: UnifiedHistoryItem[] }
+  >()
+
+  for (const item of filtered) {
+    const existing = groupMap.get(item.month) ?? {
+      incomeSatang: 0,
+      expenseSatang: 0,
+      items: [],
+    }
+    if (item.type === 'income') {
+      existing.incomeSatang += toSatang(item.amount)
+    } else {
+      existing.expenseSatang += toSatang(item.amount)
+    }
+    existing.items.push(item)
+    groupMap.set(item.month, existing)
+  }
+
+  return Array.from(groupMap.entries())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([month, g]) => ({
+      month,
+      totalIncome: fromSatang(g.incomeSatang),
+      totalExpense: fromSatang(g.expenseSatang),
+      items: g.items,
+    }))
 }

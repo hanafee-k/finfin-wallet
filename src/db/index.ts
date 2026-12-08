@@ -85,6 +85,51 @@ export interface GoalRecord {
   deleted: boolean
 }
 
+export type AllocationSpendSource = 'manual' | 'fixed_expense' | 'installment'
+
+export interface AllocationSpendRecord {
+  id: string
+  user_id: string
+  category_id: string
+  amount: number
+  date: string
+  note: string
+  source_type: AllocationSpendSource
+  source_id: string | null
+  updated_at: string
+  deleted: boolean
+}
+
+export interface FixedExpenseRecord {
+  id: string
+  user_id: string
+  name: string
+  preset_type: string
+  amount: number
+  due_day: number
+  category_id: string
+  note: string
+  last_paid_month: string | null
+  last_paid_amount: number | null
+  updated_at: string
+  deleted: boolean
+}
+
+export interface InstallmentRecord {
+  id: string
+  user_id: string
+  name: string
+  monthly_amount: number
+  total_installments: number
+  paid_installments: number
+  due_day: number
+  category_id: string
+  note: string
+  last_paid_month: string | null
+  updated_at: string
+  deleted: boolean
+}
+
 export type SyncTableName =
   | 'categories'
   | 'accounts'
@@ -93,6 +138,9 @@ export type SyncTableName =
   | 'budgets'
   | 'recurring'
   | 'goals'
+  | 'allocation_spends'
+  | 'fixed_expenses'
+  | 'installments'
 
 export interface SyncQueueItem {
   key: string
@@ -109,6 +157,9 @@ class WalletDatabase extends Dexie {
   budgets!: Table<BudgetRecord, string>
   recurring!: Table<RecurringRecord, string>
   goals!: Table<GoalRecord, string>
+  allocation_spends!: Table<AllocationSpendRecord, string>
+  fixed_expenses!: Table<FixedExpenseRecord, string>
+  installments!: Table<InstallmentRecord, string>
   sync_queue!: Table<SyncQueueItem, string>
 
   constructor() {
@@ -141,6 +192,23 @@ class WalletDatabase extends Dexie {
       budgets: 'id, user_id, category_id, month, updated_at, deleted',
       recurring: 'id, user_id, category_id, active, updated_at, deleted',
       goals: 'id, user_id, deadline, updated_at, deleted',
+      sync_queue: 'key, table_name, record_id, queued_at',
+    })
+    this.version(5).stores({
+      categories: 'id, user_id, type, is_archived, updated_at, deleted',
+      accounts: 'id, user_id, type, updated_at, deleted',
+      transactions:
+        'id, user_id, category_id, account_id, type, date, updated_at, deleted',
+      grab_shifts: 'id, user_id, date, updated_at, deleted',
+      budgets: 'id, user_id, category_id, month, updated_at, deleted',
+      recurring: 'id, user_id, category_id, active, updated_at, deleted',
+      goals: 'id, user_id, deadline, updated_at, deleted',
+      allocation_spends:
+        'id, user_id, category_id, date, source_type, source_id, updated_at, deleted',
+      fixed_expenses:
+        'id, user_id, category_id, due_day, last_paid_month, updated_at, deleted',
+      installments:
+        'id, user_id, category_id, due_day, updated_at, deleted',
       sync_queue: 'key, table_name, record_id, queued_at',
     })
   }

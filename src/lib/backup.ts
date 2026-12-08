@@ -1,9 +1,12 @@
 import type {
   AccountRecord,
+  AllocationSpendRecord,
   BudgetRecord,
   CategoryRecord,
+  FixedExpenseRecord,
   GoalRecord,
   GrabShiftRecord,
+  InstallmentRecord,
   RecurringRecord,
   TransactionRecord,
 } from '../db'
@@ -19,6 +22,9 @@ export interface WalletBackupPayload {
   budgets?: BudgetRecord[]
   recurring?: RecurringRecord[]
   goals?: GoalRecord[]
+  allocation_spends?: AllocationSpendRecord[]
+  fixed_expenses?: FixedExpenseRecord[]
+  installments?: InstallmentRecord[]
 }
 
 export function buildJsonBackup(
@@ -30,6 +36,9 @@ export function buildJsonBackup(
   recurring: readonly RecurringRecord[] = [],
   accounts: readonly AccountRecord[] = [],
   goals: readonly GoalRecord[] = [],
+  allocationSpends: readonly AllocationSpendRecord[] = [],
+  fixedExpenses: readonly FixedExpenseRecord[] = [],
+  installments: readonly InstallmentRecord[] = [],
 ): string {
   const payload: WalletBackupPayload = {
     version: 1,
@@ -41,6 +50,9 @@ export function buildJsonBackup(
     budgets: [...budgets],
     recurring: [...recurring],
     goals: [...goals],
+    allocation_spends: [...allocationSpends],
+    fixed_expenses: [...fixedExpenses],
+    installments: [...installments],
   }
   return JSON.stringify(payload, null, 2)
 }

@@ -2,10 +2,14 @@ import {
   db,
   type AccountRecord,
   type AccountType,
+  type AllocationSpendRecord,
+  type AllocationSpendSource,
   type BudgetRecord,
   type CategoryRecord,
+  type FixedExpenseRecord,
   type GoalRecord,
   type GrabShiftRecord,
+  type InstallmentRecord,
   type RecurringRecord,
   type SyncTableName,
   type TransactionRecord,
@@ -592,6 +596,391 @@ export async function deleteGoal(id: string): Promise<void> {
   await markChanged('goals', id)
 }
 
+export interface AllocationSpendInput {
+  category_id: string
+  amount: number
+  date: string
+  note: string
+  source_type?: AllocationSpendSource
+  source_id?: string | null
+}
+
+export async function addAllocationSpend(
+  input: AllocationSpendInput,
+  userId: string = getActiveUserId(),
+): Promise<AllocationSpendRecord> {
+  if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดที่หัก')
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('จำนวนเงินต้องมากกว่า 0')
+  }
+  if (!isValidISODate(input.date)) throw new Error('วันที่ใช้ไม่ถูกต้อง')
+
+  const record: AllocationSpendRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category_id: input.category_id,
+    amount: roundMoney(input.amount),
+    date: input.date,
+    note: input.note.trim(),
+    source_type: input.source_type ?? 'manual',
+    source_id: input.source_id ?? null,
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.allocation_spends.add(record)
+  await markChanged('allocation_spends', record.id)
+  return record
+}
+
+export async function updateAllocationSpend(
+  id: string,
+  input: Pick<AllocationSpendInput, 'category_id' | 'amount' | 'date' | 'note'>,
+): Promise<void> {
+  if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดที่หัก')
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('จำนวนเงินต้องมากกว่า 0')
+  }
+  if (!isValidISODate(input.date)) throw new Error('วันที่ใช้ไม่ถูกต้อง')
+
+  await db.allocation_spends.update(id, {
+    category_id: input.category_id,
+    amount: roundMoney(input.amount),
+    date: input.date,
+    note: input.note.trim(),
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('allocation_spends', id)
+}
+
+export async function deleteAllocationSpend(id: string): Promise<void> {
+  await db.allocation_spends.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('allocation_spends', id)
+}
+
+export const FIXED_EXPENSE_PRESETS = [
+  'ค่าหอ',
+  'ค่าน้ำ',
+  'ค่าไฟ',
+  'ค่าเน็ต',
+  'ค่ารถ',
+  'TikTok PayLater',
+  'SPayLater',
+  'รายจ่ายหมุนเวียน',
+  'อื่นๆ',
+] as const
+
+export interface FixedExpenseInput {
+  name: string
+  preset_type: string
+  amount: number
+  due_day: number
+  category_id: string
+  note: string
+}
+
+export async function addFixedExpense(
+  input: FixedExpenseInput,
+  userId: string = getActiveUserId(),
+): Promise<FixedExpenseRecord> {
+  if (!input.name.trim()) throw new Error('กรุณากรอกชื่อรายการ')
+  if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('ยอดจ่ายต่อเดือนต้องมากกว่า 0')
+  }
+  if (
+    !Number.isFinite(input.due_day) ||
+    input.due_day < 1 ||
+    input.due_day > 31
+  ) {
+    throw new Error('กำหนดจ่ายต้องอยู่ระหว่างวันที่ 1–31')
+  }
+
+  const record: FixedExpenseRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: input.name.trim(),
+    preset_type: input.preset_type || 'อื่นๆ',
+    amount: roundMoney(input.amount),
+    due_day: Math.round(input.due_day),
+    category_id: input.category_id,
+    note: input.note.trim(),
+    last_paid_month: null,
+    last_paid_amount: null,
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.fixed_expenses.add(record)
+  await markChanged('fixed_expenses', record.id)
+  return record
+}
+
+export async function updateFixedExpense(
+  id: string,
+  input: Partial<FixedExpenseInput>,
+): Promise<void> {
+  if (input.name !== undefined && !input.name.trim()) {
+    throw new Error('กรุณากรอกชื่อรายการ')
+  }
+  if (
+    input.amount !== undefined &&
+    (!Number.isFinite(input.amount) || input.amount <= 0)
+  ) {
+    throw new Error('ยอดจ่ายต่อเดือนต้องมากกว่า 0')
+  }
+  if (
+    input.due_day !== undefined &&
+    (!Number.isFinite(input.due_day) ||
+      input.due_day < 1 ||
+      input.due_day > 31)
+  ) {
+    throw new Error('กำหนดจ่ายต้องอยู่ระหว่างวันที่ 1–31')
+  }
+
+  await db.fixed_expenses.update(id, {
+    ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+    ...(input.preset_type !== undefined
+      ? { preset_type: input.preset_type }
+      : {}),
+    ...(input.amount !== undefined
+      ? { amount: roundMoney(input.amount) }
+      : {}),
+    ...(input.due_day !== undefined
+      ? { due_day: Math.round(input.due_day) }
+      : {}),
+    ...(input.category_id !== undefined
+      ? { category_id: input.category_id }
+      : {}),
+    ...(input.note !== undefined ? { note: input.note.trim() } : {}),
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('fixed_expenses', id)
+}
+
+export async function deleteFixedExpense(id: string): Promise<void> {
+  await db.fixed_expenses.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('fixed_expenses', id)
+}
+
+export async function confirmPayFixedExpense(params: {
+  fixedExpenseId: string
+  actualAmount: number
+  date: string
+  categoryId: string
+  note: string
+}): Promise<AllocationSpendRecord> {
+  if (!params.categoryId.trim()) throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
+  if (!Number.isFinite(params.actualAmount) || params.actualAmount <= 0) {
+    throw new Error('ยอดจ่ายจริงต้องมากกว่า 0')
+  }
+  if (!isValidISODate(params.date)) throw new Error('วันที่จ่ายไม่ถูกต้อง')
+
+  const existing = await db.fixed_expenses.get(params.fixedExpenseId)
+  if (!existing || existing.deleted) {
+    throw new Error('ไม่พบรายจ่ายประจำนี้')
+  }
+
+  const now = new Date().toISOString()
+  const paidMonth = params.date.slice(0, 7)
+  const actual = roundMoney(params.actualAmount)
+  const userId = getActiveUserId()
+
+  const spendRecord: AllocationSpendRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category_id: params.categoryId,
+    amount: actual,
+    date: params.date,
+    note: params.note.trim() || existing.name,
+    source_type: 'fixed_expense',
+    source_id: existing.id,
+    updated_at: now,
+    deleted: false,
+  }
+
+  await db.transaction(
+    'rw',
+    [db.fixed_expenses, db.allocation_spends, db.sync_queue],
+    async () => {
+      await db.fixed_expenses.update(existing.id, {
+        last_paid_month: paidMonth,
+        last_paid_amount: actual,
+        updated_at: now,
+      })
+      await db.allocation_spends.add(spendRecord)
+      await db.sync_queue.bulkPut([
+        {
+          key: `fixed_expenses:${existing.id}`,
+          table_name: 'fixed_expenses',
+          record_id: existing.id,
+          queued_at: now,
+        },
+        {
+          key: `allocation_spends:${spendRecord.id}`,
+          table_name: 'allocation_spends',
+          record_id: spendRecord.id,
+          queued_at: now,
+        },
+      ])
+    },
+  )
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+  return spendRecord
+}
+
+export interface InstallmentInput {
+  name: string
+  monthly_amount: number
+  total_installments: number
+  paid_installments: number
+  due_day: number
+  category_id: string
+  note: string
+}
+
+export async function addInstallment(
+  input: InstallmentInput,
+  userId: string = getActiveUserId(),
+): Promise<InstallmentRecord> {
+  if (!input.name.trim()) throw new Error('กรุณากรอกชื่อรายการผ่อน')
+  if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
+  if (!Number.isFinite(input.monthly_amount) || input.monthly_amount <= 0) {
+    throw new Error('ยอดต่องวดต้องมากกว่า 0')
+  }
+  if (
+    !Number.isFinite(input.total_installments) ||
+    input.total_installments < 1
+  ) {
+    throw new Error('จำนวนงวดทั้งหมดต้องอย่างน้อย 1 งวด')
+  }
+  if (
+    !Number.isFinite(input.paid_installments) ||
+    input.paid_installments < 0 ||
+    input.paid_installments > input.total_installments
+  ) {
+    throw new Error('จำนวนงวดที่จ่ายแล้วต้องอยู่ระหว่าง 0 ถึงจำนวนงวดทั้งหมด')
+  }
+  if (
+    !Number.isFinite(input.due_day) ||
+    input.due_day < 1 ||
+    input.due_day > 31
+  ) {
+    throw new Error('กำหนดวันจ่ายต้องอยู่ระหว่าง 1–31')
+  }
+
+  const record: InstallmentRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: input.name.trim(),
+    monthly_amount: roundMoney(input.monthly_amount),
+    total_installments: Math.round(input.total_installments),
+    paid_installments: Math.round(input.paid_installments),
+    due_day: Math.round(input.due_day),
+    category_id: input.category_id,
+    note: input.note.trim(),
+    last_paid_month: null,
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.installments.add(record)
+  await markChanged('installments', record.id)
+  return record
+}
+
+export async function deleteInstallment(id: string): Promise<void> {
+  await db.installments.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('installments', id)
+}
+
+export async function confirmPayInstallment(params: {
+  installmentId: string
+  actualAmount: number
+  date: string
+  categoryId: string
+  note: string
+}): Promise<AllocationSpendRecord> {
+  if (!params.categoryId.trim()) throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
+  if (!Number.isFinite(params.actualAmount) || params.actualAmount <= 0) {
+    throw new Error('ยอดจ่ายจริงต้องมากกว่า 0')
+  }
+  if (!isValidISODate(params.date)) throw new Error('วันที่จ่ายไม่ถูกต้อง')
+
+  const existing = await db.installments.get(params.installmentId)
+  if (!existing || existing.deleted) {
+    throw new Error('ไม่พบรายการผ่อนนี้')
+  }
+  if (existing.paid_installments >= existing.total_installments) {
+    throw new Error('รายการนี้ผ่อนครบแล้ว')
+  }
+
+  const now = new Date().toISOString()
+  const paidMonth = params.date.slice(0, 7)
+  const actual = roundMoney(params.actualAmount)
+  const nextPaid = Math.min(
+    existing.total_installments,
+    existing.paid_installments + 1,
+  )
+  const userId = getActiveUserId()
+
+  const spendRecord: AllocationSpendRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category_id: params.categoryId,
+    amount: actual,
+    date: params.date,
+    note:
+      params.note.trim() ||
+      `${existing.name} (งวด ${nextPaid}/${existing.total_installments})`,
+    source_type: 'installment',
+    source_id: existing.id,
+    updated_at: now,
+    deleted: false,
+  }
+
+  await db.transaction(
+    'rw',
+    [db.installments, db.allocation_spends, db.sync_queue],
+    async () => {
+      await db.installments.update(existing.id, {
+        paid_installments: nextPaid,
+        last_paid_month: paidMonth,
+        updated_at: now,
+      })
+      await db.allocation_spends.add(spendRecord)
+      await db.sync_queue.bulkPut([
+        {
+          key: `installments:${existing.id}`,
+          table_name: 'installments',
+          record_id: existing.id,
+          queued_at: now,
+        },
+        {
+          key: `allocation_spends:${spendRecord.id}`,
+          table_name: 'allocation_spends',
+          record_id: spendRecord.id,
+          queued_at: now,
+        },
+      ])
+    },
+  )
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+  return spendRecord
+}
+
 export async function importJsonBackupToDb(payload: {
   categories: CategoryRecord[]
   accounts?: AccountRecord[]
@@ -600,6 +989,9 @@ export async function importJsonBackupToDb(payload: {
   budgets?: BudgetRecord[]
   recurring?: RecurringRecord[]
   goals?: GoalRecord[]
+  allocation_spends?: AllocationSpendRecord[]
+  fixed_expenses?: FixedExpenseRecord[]
+  installments?: InstallmentRecord[]
 }): Promise<{ categories: number; transactions: number; grabShifts: number }> {
   const activeUserId = getActiveUserId()
   const now = new Date().toISOString()
@@ -639,6 +1031,21 @@ export async function importJsonBackupToDb(payload: {
     user_id: activeUserId,
     updated_at: now,
   }))
+  const spends = (payload.allocation_spends ?? []).map((s) => ({
+    ...s,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const fixedExpenses = (payload.fixed_expenses ?? []).map((f) => ({
+    ...f,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const installments = (payload.installments ?? []).map((i) => ({
+    ...i,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
 
   await db.transaction(
     'rw',
@@ -650,6 +1057,9 @@ export async function importJsonBackupToDb(payload: {
       db.budgets,
       db.recurring,
       db.goals,
+      db.allocation_spends,
+      db.fixed_expenses,
+      db.installments,
       db.sync_queue,
     ],
     async () => {
@@ -726,6 +1136,39 @@ export async function importJsonBackupToDb(payload: {
             key: `goals:${g.id}`,
             table_name: 'goals' as const,
             record_id: g.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (spends.length > 0) {
+        await db.allocation_spends.bulkPut(spends)
+        await db.sync_queue.bulkPut(
+          spends.map((s) => ({
+            key: `allocation_spends:${s.id}`,
+            table_name: 'allocation_spends' as const,
+            record_id: s.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (fixedExpenses.length > 0) {
+        await db.fixed_expenses.bulkPut(fixedExpenses)
+        await db.sync_queue.bulkPut(
+          fixedExpenses.map((f) => ({
+            key: `fixed_expenses:${f.id}`,
+            table_name: 'fixed_expenses' as const,
+            record_id: f.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (installments.length > 0) {
+        await db.installments.bulkPut(installments)
+        await db.sync_queue.bulkPut(
+          installments.map((i) => ({
+            key: `installments:${i.id}`,
+            table_name: 'installments' as const,
+            record_id: i.id,
             queued_at: now,
           })),
         )
