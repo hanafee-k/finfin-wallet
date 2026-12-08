@@ -1,6 +1,8 @@
 import type {
+  BudgetRecord,
   CategoryRecord,
   GrabShiftRecord,
+  RecurringRecord,
   TransactionRecord,
 } from '../db'
 import { shiftYearMonth } from './format'
@@ -24,10 +26,12 @@ export interface GrabShiftComputed {
   netIncome: number
 }
 
-export function computeGrabShift(shift: Pick<
-  GrabShiftRecord,
-  'fare' | 'tip' | 'bonus' | 'fuel_cost' | 'other_cost'
->): GrabShiftComputed {
+export function computeGrabShift(
+  shift: Pick<
+    GrabShiftRecord,
+    'fare' | 'tip' | 'bonus' | 'fuel_cost' | 'other_cost'
+  >,
+): GrabShiftComputed {
   const grossSatang =
     toSatang(shift.fare) + toSatang(shift.tip) + toSatang(shift.bonus)
   const costSatang = toSatang(shift.fuel_cost) + toSatang(shift.other_cost)
@@ -291,4 +295,353 @@ export function computeMonthlySummary(
     balanceDiff: fromSatang(curr.balanceSatang - prev.balanceSatang),
     expenseBreakdown,
   }
+}
+
+export type BudgetHealthStatus = 'ok' | 'warning' | 'over'
+
+export interface BudgetStatusItem {
+  budgetId: string
+  categoryId: string
+  categoryName: string
+  categoryColor: string
+  month: string
+  limitAmount: number
+  spentAmount: number
+  remainingAmount: number
+  percentUsed: number
+  status: BudgetHealthStatus
+}
+
+export function computeBudgetStatuses(
+  month: string,
+  budgets: readonly BudgetRecord[],
+  transactions: readonly TransactionRecord[],
+  categories: readonly CategoryRecord[],
+): BudgetStatusItem[] {
+  const categoryMap = new Map(categories.map((c) => [c.id, c]))
+  const spentSatangByCat = new Map<string, number>()
+
+  for (const tx of transactions) {
+    if (tx.deleted || tx.type !== 'expense' || !tx.date.startsWith(month)) {
+      continue
+    }
+    const prev = spentSatangByCat.get(tx.category_id) ?? 0
+    spentSatangByCat.set(tx.category_id, prev + toSatang(tx.amount))
+  }
+
+  return budgets
+    .filter((b) => !b.deleted && b.month === month && b.limit_amount > 0)
+    .map((b) => {
+      const cat = categoryMap.get(b.category_id)
+      const limitSatang = toSatang(b.limit_amount)
+      const spentSatang = spentSatangByCat.get(b.category_id) ?? 0
+      const percentUsed =
+        limitSatang > 0
+          ? Math.round((spentSatang / limitSatang) * 1000) / 10
+          : 0
+      const status: BudgetHealthStatus =
+        spentSatang > limitSatang
+          ? 'over'
+          : percentUsed >= 80
+            ? 'warning'
+            : 'ok'
+
+      return {
+        budgetId: b.id,
+        categoryId: b.category_id,
+        categoryName: cat?.name ?? 'ไม่ระบุหมวดหมู่',
+        categoryColor: cat?.color ?? '#64748b',
+        month: b.month,
+        limitAmount: fromSatang(limitSatang),
+        spentAmount: fromSatang(spentSatang),
+        remainingAmount: fromSatang(limitSatang - spentSatang),
+        percentUsed,
+        status,
+      }
+    })
+    .sort((a, b) => b.percentUsed - a.percentUsed)
+}
+
+export interface GrabDailyGoalProgress {
+  date: string
+  target: number
+  netToday: number
+  remaining: number
+  percent: number
+  achieved: boolean
+}
+
+export function computeGrabDailyProgress(
+  shifts: readonly GrabShiftRecord[],
+  dateISO: string,
+  dailyTarget: number,
+): GrabDailyGoalProgress {
+  let netSatang = 0
+  for (const s of shifts) {
+    if (s.deleted || s.date !== dateISO) continue
+    netSatang +=
+      toSatang(s.fare) +
+      toSatang(s.tip) +
+      toSatang(s.bonus) -
+      toSatang(s.fuel_cost) -
+      toSatang(s.other_cost)
+  }
+
+  const targetSatang = toSatang(Math.max(0, dailyTarget))
+  const netToday = fromSatang(netSatang)
+  const target = fromSatang(targetSatang)
+  const remaining = fromSatang(Math.max(0, targetSatang - netSatang))
+  const percent =
+    targetSatang > 0
+      ? Math.min(100, Math.round((netSatang / targetSatang) * 1000) / 10)
+      : 0
+
+  return {
+    date: dateISO,
+    target,
+    netToday,
+    remaining,
+    percent,
+    achieved: targetSatang > 0 && netSatang >= targetSatang,
+  }
+}
+
+export function countGrabGoalDays(
+  shifts: readonly GrabShiftRecord[],
+  month: string,
+  dailyTarget: number,
+): { hitDays: number; totalDays: number } {
+  const targetSatang = toSatang(Math.max(0, dailyTarget))
+  const dayNetMap = new Map<string, number>()
+
+  for (const s of shifts) {
+    if (s.deleted || !s.date.startsWith(month)) continue
+    const net =
+      toSatang(s.fare) +
+      toSatang(s.tip) +
+      toSatang(s.bonus) -
+      toSatang(s.fuel_cost) -
+      toSatang(s.other_cost)
+    dayNetMap.set(s.date, (dayNetMap.get(s.date) ?? 0) + net)
+  }
+
+  let hitDays = 0
+  if (targetSatang > 0) {
+    for (const net of dayNetMap.values()) {
+      if (net >= targetSatang) hitDays++
+    }
+  }
+
+  return {
+    hitDays,
+    totalDays: dayNetMap.size,
+  }
+}
+
+const WEEKDAY_META: Record<number, { short: string; full: string }> = {
+  1: { short: 'จ.', full: 'วันจันทร์' },
+  2: { short: 'อ.', full: 'วันอังคาร' },
+  3: { short: 'พ.', full: 'วันพุธ' },
+  4: { short: 'พฤ.', full: 'วันพฤหัสบดี' },
+  5: { short: 'ศ.', full: 'วันศุกร์' },
+  6: { short: 'ส.', full: 'วันเสาร์' },
+  0: { short: 'อา.', full: 'วันอาทิตย์' },
+}
+
+const WEEKDAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+
+export interface WeekdayGrabStat {
+  weekday: number
+  shortLabel: string
+  fullLabel: string
+  activeDays: number
+  totalNet: number
+  avgNetPerDay: number
+  avgTripsPerDay: number
+  avgHoursPerDay: number
+}
+
+export interface GrabWeekdayAnalysis {
+  days: WeekdayGrabStat[]
+  bestDay: WeekdayGrabStat | null
+}
+
+function getWeekdayFromISODate(isoDate: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim())
+  if (!match) return null
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
+  )
+  return dt.getUTCDay()
+}
+
+export function computeGrabWeekdayStats(
+  shifts: readonly GrabShiftRecord[],
+): GrabWeekdayAnalysis {
+  // Aggregate by calendar date first so multiple shifts on the same day count as 1 active day
+  const byDate = new Map<
+    string,
+    { netSatang: number; trips: number; hours: number; weekday: number }
+  >()
+
+  for (const s of shifts) {
+    if (s.deleted) continue
+    const weekday = getWeekdayFromISODate(s.date)
+    if (weekday === null) continue
+    const netSatang =
+      toSatang(s.fare) +
+      toSatang(s.tip) +
+      toSatang(s.bonus) -
+      toSatang(s.fuel_cost) -
+      toSatang(s.other_cost)
+    const prev = byDate.get(s.date)
+    if (prev) {
+      prev.netSatang += netSatang
+      prev.trips += s.trips
+      prev.hours += s.hours
+    } else {
+      byDate.set(s.date, {
+        netSatang,
+        trips: s.trips,
+        hours: s.hours,
+        weekday,
+      })
+    }
+  }
+
+  const byWeekday = new Map<
+    number,
+    { activeDays: number; netSatang: number; trips: number; hours: number }
+  >()
+
+  for (const day of byDate.values()) {
+    const prev = byWeekday.get(day.weekday)
+    if (prev) {
+      prev.activeDays += 1
+      prev.netSatang += day.netSatang
+      prev.trips += day.trips
+      prev.hours += day.hours
+    } else {
+      byWeekday.set(day.weekday, {
+        activeDays: 1,
+        netSatang: day.netSatang,
+        trips: day.trips,
+        hours: day.hours,
+      })
+    }
+  }
+
+  let bestDay: WeekdayGrabStat | null = null
+  const days: WeekdayGrabStat[] = WEEKDAY_DISPLAY_ORDER.map((weekday) => {
+    const meta = WEEKDAY_META[weekday]
+    const agg = byWeekday.get(weekday)
+    const activeDays = agg?.activeDays ?? 0
+    const totalNet = fromSatang(agg?.netSatang ?? 0)
+    const avgNetPerDay =
+      activeDays > 0 && agg ? fromSatang(agg.netSatang / activeDays) : 0
+    const avgTripsPerDay =
+      activeDays > 0 && agg
+        ? Math.round((agg.trips / activeDays) * 10) / 10
+        : 0
+    const avgHoursPerDay =
+      activeDays > 0 && agg
+        ? Math.round((agg.hours / activeDays) * 10) / 10
+        : 0
+
+    const stat: WeekdayGrabStat = {
+      weekday,
+      shortLabel: meta.short,
+      fullLabel: meta.full,
+      activeDays,
+      totalNet,
+      avgNetPerDay,
+      avgTripsPerDay,
+      avgHoursPerDay,
+    }
+
+    if (
+      activeDays > 0 &&
+      (!bestDay || stat.avgNetPerDay > bestDay.avgNetPerDay)
+    ) {
+      bestDay = stat
+    }
+    return stat
+  })
+
+  return { days, bestDay }
+}
+
+/** Clamp recurring day_of_month to the last valid calendar day of YYYY-MM. */
+export function buildRecurringTransactionDate(
+  yearMonth: string,
+  dayOfMonth: number,
+): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim())
+  if (!match) return `${yearMonth}-01`
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const clampedDay = Math.max(1, Math.min(Math.round(dayOfMonth), lastDay))
+  return `${yearMonth}-${String(clampedDay).padStart(2, '0')}`
+}
+
+function fnv1a32(input: string, seed: number): number {
+  let h = seed >>> 0
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+/** Deterministic UUID v4-formatted ID for a recurring item in a given YYYY-MM month. */
+export function computeRecurringInstanceUuid(
+  recurringId: string,
+  yearMonth: string,
+): string {
+  const key = `${recurringId}:${yearMonth}`
+  const p1 = fnv1a32(`a:${key}`, 0x811c9dc5)
+  const p2 = fnv1a32(`b:${key}`, 0x9e3779b9)
+  const p3 = fnv1a32(`c:${key}`, 0x85ebca6b)
+  const p4 = fnv1a32(`d:${key}`, 0xc2b2ae35)
+
+  const bytes = new Uint8Array(16)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, p1)
+  view.setUint32(4, p2)
+  view.setUint32(8, p3)
+  view.setUint32(12, p4)
+
+  bytes[6] = (bytes[6] & 0x0f) | 0x40 // UUID version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80 // RFC 4122 variant
+
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+export interface DueRecurringItem {
+  recurring: RecurringRecord
+  instanceId: string
+  dueDate: string
+}
+
+export function findDueRecurringItems(
+  recurringList: readonly RecurringRecord[],
+  existingTransactions: readonly Pick<TransactionRecord, 'id'>[],
+  todayISO: string,
+): DueRecurringItem[] {
+  const month = todayISO.slice(0, 7)
+  const existingIds = new Set(existingTransactions.map((t) => t.id))
+  const due: DueRecurringItem[] = []
+
+  for (const item of recurringList) {
+    if (item.deleted || !item.active) continue
+    const dueDate = buildRecurringTransactionDate(month, item.day_of_month)
+    if (dueDate > todayISO) continue
+    const instanceId = computeRecurringInstanceUuid(item.id, month)
+    if (existingIds.has(instanceId)) continue
+    due.push({ recurring: item, instanceId, dueDate })
+  }
+
+  return due.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }

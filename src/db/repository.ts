@@ -1,12 +1,15 @@
 import {
   db,
+  type BudgetRecord,
   type CategoryRecord,
   type GrabShiftRecord,
+  type RecurringRecord,
   type SyncTableName,
   type TransactionRecord,
 } from './index'
 import { LOCAL_USER_ID } from './seed'
 import { enqueueSyncChange, requestBackgroundSync } from './sync'
+import { type DueRecurringItem } from '../lib/calculations'
 import { isValidISODate, roundMoney } from '../lib/format'
 import { useAppStore } from '../store/useAppStore'
 
@@ -231,10 +234,208 @@ export async function updateCategory(
   await markChanged('categories', id)
 }
 
+export interface BudgetInput {
+  category_id: string
+  month: string
+  limit_amount: number
+}
+
+export async function upsertBudget(
+  input: BudgetInput,
+  userId: string = getActiveUserId(),
+): Promise<BudgetRecord> {
+  if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดหมู่')
+  if (!/^\d{4}-\d{2}$/.test(input.month)) throw new Error('เดือนไม่ถูกต้อง')
+  if (!Number.isFinite(input.limit_amount) || input.limit_amount <= 0) {
+    throw new Error('วงเงินงบประมาณต้องมากกว่า 0')
+  }
+
+  const now = new Date().toISOString()
+  const existing = await db.budgets
+    .filter(
+      (b) =>
+        !b.deleted &&
+        b.month === input.month &&
+        b.category_id === input.category_id,
+    )
+    .first()
+
+  if (existing) {
+    const updated: BudgetRecord = {
+      ...existing,
+      limit_amount: roundMoney(input.limit_amount),
+      updated_at: now,
+    }
+    await db.budgets.put(updated)
+    await markChanged('budgets', updated.id)
+    return updated
+  }
+
+  const created: BudgetRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category_id: input.category_id,
+    month: input.month,
+    limit_amount: roundMoney(input.limit_amount),
+    updated_at: now,
+    deleted: false,
+  }
+  await db.budgets.add(created)
+  await markChanged('budgets', created.id)
+  return created
+}
+
+export async function deleteBudget(id: string): Promise<void> {
+  await db.budgets.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('budgets', id)
+}
+
+export interface RecurringInput {
+  category_id: string
+  amount: number
+  day_of_month: number
+  note: string
+  active?: boolean
+}
+
+export function validateRecurringInput(input: RecurringInput): string | null {
+  if (!input.category_id.trim()) return 'กรุณาเลือกหมวดหมู่'
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    return 'จำนวนเงินต้องมากกว่า 0'
+  }
+  if (
+    !Number.isFinite(input.day_of_month) ||
+    input.day_of_month < 1 ||
+    input.day_of_month > 31
+  ) {
+    return 'วันที่ครบกำหนดต้องอยู่ระหว่าง 1 ถึง 31'
+  }
+  return null
+}
+
+export async function addRecurring(
+  input: RecurringInput,
+  userId: string = getActiveUserId(),
+): Promise<RecurringRecord> {
+  const err = validateRecurringInput(input)
+  if (err) throw new Error(err)
+
+  const record: RecurringRecord = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category_id: input.category_id,
+    amount: roundMoney(input.amount),
+    day_of_month: Math.round(input.day_of_month),
+    note: input.note.trim(),
+    active: input.active ?? true,
+    updated_at: new Date().toISOString(),
+    deleted: false,
+  }
+  await db.recurring.add(record)
+  await markChanged('recurring', record.id)
+  return record
+}
+
+export async function updateRecurring(
+  id: string,
+  input: Partial<RecurringInput>,
+): Promise<void> {
+  if (
+    input.amount !== undefined &&
+    (!Number.isFinite(input.amount) || input.amount <= 0)
+  ) {
+    throw new Error('จำนวนเงินต้องมากกว่า 0')
+  }
+  if (
+    input.day_of_month !== undefined &&
+    (!Number.isFinite(input.day_of_month) ||
+      input.day_of_month < 1 ||
+      input.day_of_month > 31)
+  ) {
+    throw new Error('วันที่ครบกำหนดต้องอยู่ระหว่าง 1 ถึง 31')
+  }
+
+  await db.recurring.update(id, {
+    ...(input.category_id !== undefined
+      ? { category_id: input.category_id }
+      : {}),
+    ...(input.amount !== undefined
+      ? { amount: roundMoney(input.amount) }
+      : {}),
+    ...(input.day_of_month !== undefined
+      ? { day_of_month: Math.round(input.day_of_month) }
+      : {}),
+    ...(input.note !== undefined ? { note: input.note.trim() } : {}),
+    ...(input.active !== undefined ? { active: input.active } : {}),
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('recurring', id)
+}
+
+export async function deleteRecurring(id: string): Promise<void> {
+  await db.recurring.update(id, {
+    deleted: true,
+    updated_at: new Date().toISOString(),
+  })
+  await markChanged('recurring', id)
+}
+
+export async function postDueRecurringItems(
+  items: readonly DueRecurringItem[],
+  categories: readonly CategoryRecord[],
+  userId: string = getActiveUserId(),
+): Promise<number> {
+  if (items.length === 0) return 0
+  const catMap = new Map(categories.map((c) => [c.id, c]))
+  const now = new Date().toISOString()
+
+  const toCreate: TransactionRecord[] = []
+  for (const item of items) {
+    const existing = await db.transactions.get(item.instanceId)
+    if (existing) continue
+    const cat = catMap.get(item.recurring.category_id)
+    toCreate.push({
+      id: item.instanceId,
+      user_id: userId,
+      category_id: item.recurring.category_id,
+      type: cat?.type ?? 'expense',
+      amount: roundMoney(item.recurring.amount),
+      date: item.dueDate,
+      note: item.recurring.note || 'รายการประจำ',
+      updated_at: now,
+      deleted: false,
+    })
+  }
+
+  if (toCreate.length === 0) return 0
+
+  await db.transaction('rw', db.transactions, db.sync_queue, async () => {
+    await db.transactions.bulkPut(toCreate)
+    await db.sync_queue.bulkPut(
+      toCreate.map((t) => ({
+        key: `transactions:${t.id}`,
+        table_name: 'transactions' as const,
+        record_id: t.id,
+        queued_at: now,
+      })),
+    )
+  })
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+  return toCreate.length
+}
+
 export async function importJsonBackupToDb(payload: {
   categories: CategoryRecord[]
   transactions: TransactionRecord[]
   grab_shifts: GrabShiftRecord[]
+  budgets?: BudgetRecord[]
+  recurring?: RecurringRecord[]
 }): Promise<{ categories: number; transactions: number; grabShifts: number }> {
   const activeUserId = getActiveUserId()
   const now = new Date().toISOString()
@@ -254,13 +455,27 @@ export async function importJsonBackupToDb(payload: {
     user_id: activeUserId,
     updated_at: now,
   }))
+  const budgets = (payload.budgets ?? []).map((b) => ({
+    ...b,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
+  const recurring = (payload.recurring ?? []).map((r) => ({
+    ...r,
+    user_id: activeUserId,
+    updated_at: now,
+  }))
 
   await db.transaction(
     'rw',
-    db.categories,
-    db.transactions,
-    db.grab_shifts,
-    db.sync_queue,
+    [
+      db.categories,
+      db.transactions,
+      db.grab_shifts,
+      db.budgets,
+      db.recurring,
+      db.sync_queue,
+    ],
     async () => {
       if (cats.length > 0) {
         await db.categories.bulkPut(cats)
@@ -291,6 +506,28 @@ export async function importJsonBackupToDb(payload: {
             key: `grab_shifts:${g.id}`,
             table_name: 'grab_shifts' as const,
             record_id: g.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (budgets.length > 0) {
+        await db.budgets.bulkPut(budgets)
+        await db.sync_queue.bulkPut(
+          budgets.map((b) => ({
+            key: `budgets:${b.id}`,
+            table_name: 'budgets' as const,
+            record_id: b.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (recurring.length > 0) {
+        await db.recurring.bulkPut(recurring)
+        await db.sync_queue.bulkPut(
+          recurring.map((r) => ({
+            key: `recurring:${r.id}`,
+            table_name: 'recurring' as const,
+            record_id: r.id,
             queued_at: now,
           })),
         )

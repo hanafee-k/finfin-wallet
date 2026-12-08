@@ -1,7 +1,9 @@
 import {
   db,
+  type BudgetRecord,
   type CategoryRecord,
   type GrabShiftRecord,
+  type RecurringRecord,
   type SyncTableName,
   type TransactionRecord,
 } from './index'
@@ -112,6 +114,36 @@ export function normalizeRemoteGrabShift(
   }
 }
 
+export function normalizeRemoteBudget(
+  row: Record<string, unknown>,
+): BudgetRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    category_id: String(row.category_id),
+    month: String(row.month),
+    limit_amount: roundMoney(Number(row.limit_amount ?? 0)),
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
+export function normalizeRemoteRecurring(
+  row: Record<string, unknown>,
+): RecurringRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    category_id: String(row.category_id),
+    amount: roundMoney(Number(row.amount ?? 0)),
+    day_of_month: Math.round(Number(row.day_of_month ?? 1)),
+    note: String(row.note ?? ''),
+    active: row.active !== false,
+    updated_at: String(row.updated_at),
+    deleted: Boolean(row.deleted),
+  }
+}
+
 export async function enqueueSyncChange(
   table: SyncTableName,
   recordId: string,
@@ -127,26 +159,35 @@ export async function enqueueSyncChange(
 async function migrateLocalRecordsToUser(userId: string): Promise<void> {
   const now = new Date().toISOString()
 
-  const [localCats, localTxs, localShifts] = await Promise.all([
-    db.categories.where('user_id').equals(LOCAL_USER_ID).toArray(),
-    db.transactions.where('user_id').equals(LOCAL_USER_ID).toArray(),
-    db.grab_shifts.where('user_id').equals(LOCAL_USER_ID).toArray(),
-  ])
+  const [localCats, localTxs, localShifts, localBudgets, localRecurring] =
+    await Promise.all([
+      db.categories.where('user_id').equals(LOCAL_USER_ID).toArray(),
+      db.transactions.where('user_id').equals(LOCAL_USER_ID).toArray(),
+      db.grab_shifts.where('user_id').equals(LOCAL_USER_ID).toArray(),
+      db.budgets.where('user_id').equals(LOCAL_USER_ID).toArray(),
+      db.recurring.where('user_id').equals(LOCAL_USER_ID).toArray(),
+    ])
 
   if (
     localCats.length === 0 &&
     localTxs.length === 0 &&
-    localShifts.length === 0
+    localShifts.length === 0 &&
+    localBudgets.length === 0 &&
+    localRecurring.length === 0
   ) {
     return
   }
 
   await db.transaction(
     'rw',
-    db.categories,
-    db.transactions,
-    db.grab_shifts,
-    db.sync_queue,
+    [
+      db.categories,
+      db.transactions,
+      db.grab_shifts,
+      db.budgets,
+      db.recurring,
+      db.sync_queue,
+    ],
     async () => {
       if (localCats.length > 0) {
         const updated = localCats.map((c) => ({
@@ -196,8 +237,59 @@ async function migrateLocalRecordsToUser(userId: string): Promise<void> {
           })),
         )
       }
+      if (localBudgets.length > 0) {
+        const updated = localBudgets.map((b) => ({
+          ...b,
+          user_id: userId,
+          updated_at: now,
+        }))
+        await db.budgets.bulkPut(updated)
+        await db.sync_queue.bulkPut(
+          updated.map((b) => ({
+            key: `budgets:${b.id}`,
+            table_name: 'budgets' as const,
+            record_id: b.id,
+            queued_at: now,
+          })),
+        )
+      }
+      if (localRecurring.length > 0) {
+        const updated = localRecurring.map((r) => ({
+          ...r,
+          user_id: userId,
+          updated_at: now,
+        }))
+        await db.recurring.bulkPut(updated)
+        await db.sync_queue.bulkPut(
+          updated.map((r) => ({
+            key: `recurring:${r.id}`,
+            table_name: 'recurring' as const,
+            record_id: r.id,
+            queued_at: now,
+          })),
+        )
+      }
     },
   )
+}
+
+async function ensureRemoteParentCategories(
+  categoryIds: string[],
+  userId: string,
+): Promise<void> {
+  if (!supabase || categoryIds.length === 0) return
+  const uniqueIds = Array.from(new Set(categoryIds))
+  const parentCats = (await db.categories.bulkGet(uniqueIds)).filter(
+    (r): r is CategoryRecord => Boolean(r),
+  )
+  if (parentCats.length === 0) return
+  const { error } = await supabase
+    .from('categories')
+    .upsert(
+      parentCats.map((c) => ({ ...c, user_id: userId })),
+      { onConflict: 'id' },
+    )
+  if (error) throw error
 }
 
 let activeSyncPromise: Promise<void> | null = null
@@ -228,27 +320,29 @@ export async function syncWithSupabase(userId: string): Promise<void> {
 
       await migrateLocalRecordsToUser(userId)
 
-      // 1. Push queued local changes in foreign-key order: categories -> transactions -> grab_shifts
+      // 1. Push queued local changes in foreign-key order:
+      // categories -> transactions -> budgets -> recurring -> grab_shifts
       const queueItems = await db.sync_queue.toArray()
-      const catIds = queueItems
-        .filter((q) => q.table_name === 'categories')
-        .map((q) => q.record_id)
-      const txIds = queueItems
-        .filter((q) => q.table_name === 'transactions')
-        .map((q) => q.record_id)
-      const shiftIds = queueItems
-        .filter((q) => q.table_name === 'grab_shifts')
-        .map((q) => q.record_id)
+      const idsFor = (table: SyncTableName) =>
+        queueItems.filter((q) => q.table_name === table).map((q) => q.record_id)
+
+      const catIds = idsFor('categories')
+      const txIds = idsFor('transactions')
+      const budgetIds = idsFor('budgets')
+      const recurringIds = idsFor('recurring')
+      const shiftIds = idsFor('grab_shifts')
 
       if (catIds.length > 0) {
         const rows = (await db.categories.bulkGet(catIds)).filter(
           (r): r is CategoryRecord => Boolean(r),
         )
         if (rows.length > 0) {
-          const payload = rows.map((r) => ({ ...r, user_id: userId }))
           const { error } = await supabase
             .from('categories')
-            .upsert(payload, { onConflict: 'id' })
+            .upsert(
+              rows.map((r) => ({ ...r, user_id: userId })),
+              { onConflict: 'id' },
+            )
           if (error) throw error
         }
       }
@@ -258,31 +352,61 @@ export async function syncWithSupabase(userId: string): Promise<void> {
           (r): r is TransactionRecord => Boolean(r),
         )
         if (rows.length > 0) {
-          // Ensure parent categories of queued transactions exist remotely
-          const parentCatIds = Array.from(
-            new Set(rows.map((r) => r.category_id)),
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
           )
-          const parentCats = (await db.categories.bulkGet(parentCatIds)).filter(
-            (r): r is CategoryRecord => Boolean(r),
+          const { error } = await supabase.from('transactions').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              amount: roundMoney(r.amount),
+            })),
+            { onConflict: 'id' },
           )
-          if (parentCats.length > 0) {
-            const { error: catErr } = await supabase
-              .from('categories')
-              .upsert(
-                parentCats.map((c) => ({ ...c, user_id: userId })),
-                { onConflict: 'id' },
-              )
-            if (catErr) throw catErr
-          }
+          if (error) throw error
+        }
+      }
 
-          const payload = rows.map((r) => ({
-            ...r,
-            user_id: userId,
-            amount: roundMoney(r.amount),
-          }))
-          const { error } = await supabase
-            .from('transactions')
-            .upsert(payload, { onConflict: 'id' })
+      if (budgetIds.length > 0) {
+        const rows = (await db.budgets.bulkGet(budgetIds)).filter(
+          (r): r is BudgetRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
+          )
+          const { error } = await supabase.from('budgets').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              limit_amount: roundMoney(r.limit_amount),
+            })),
+            { onConflict: 'id' },
+          )
+          if (error) throw error
+        }
+      }
+
+      if (recurringIds.length > 0) {
+        const rows = (await db.recurring.bulkGet(recurringIds)).filter(
+          (r): r is RecurringRecord => Boolean(r),
+        )
+        if (rows.length > 0) {
+          await ensureRemoteParentCategories(
+            rows.map((r) => r.category_id),
+            userId,
+          )
+          const { error } = await supabase.from('recurring').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              amount: roundMoney(r.amount),
+              day_of_month: Math.round(r.day_of_month),
+            })),
+            { onConflict: 'id' },
+          )
           if (error) throw error
         }
       }
@@ -292,20 +416,20 @@ export async function syncWithSupabase(userId: string): Promise<void> {
           (r): r is GrabShiftRecord => Boolean(r),
         )
         if (rows.length > 0) {
-          const payload = rows.map((r) => ({
-            ...r,
-            user_id: userId,
-            fare: roundMoney(r.fare),
-            tip: roundMoney(r.tip),
-            bonus: roundMoney(r.bonus),
-            trips: Math.round(r.trips),
-            hours: roundMoney(r.hours),
-            fuel_cost: roundMoney(r.fuel_cost),
-            other_cost: roundMoney(r.other_cost),
-          }))
-          const { error } = await supabase
-            .from('grab_shifts')
-            .upsert(payload, { onConflict: 'id' })
+          const { error } = await supabase.from('grab_shifts').upsert(
+            rows.map((r) => ({
+              ...r,
+              user_id: userId,
+              fare: roundMoney(r.fare),
+              tip: roundMoney(r.tip),
+              bonus: roundMoney(r.bonus),
+              trips: Math.round(r.trips),
+              hours: roundMoney(r.hours),
+              fuel_cost: roundMoney(r.fuel_cost),
+              other_cost: roundMoney(r.other_cost),
+            })),
+            { onConflict: 'id' },
+          )
           if (error) throw error
         }
       }
@@ -329,47 +453,84 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         .from('grab_shifts')
         .select('*')
         .eq('user_id', userId)
+      let budgetQuery = supabase
+        .from('budgets')
+        .select('*')
+        .eq('user_id', userId)
+      let recurringQuery = supabase
+        .from('recurring')
+        .select('*')
+        .eq('user_id', userId)
 
       if (since) {
         catQuery = catQuery.gte('updated_at', since)
         txQuery = txQuery.gte('updated_at', since)
         shiftQuery = shiftQuery.gte('updated_at', since)
+        budgetQuery = budgetQuery.gte('updated_at', since)
+        recurringQuery = recurringQuery.gte('updated_at', since)
       }
 
-      const [catRes, txRes, shiftRes] = await Promise.all([
-        catQuery,
-        txQuery,
-        shiftQuery,
-      ])
+      const [catRes, txRes, shiftRes, budgetRes, recurringRes] =
+        await Promise.all([
+          catQuery,
+          txQuery,
+          shiftQuery,
+          budgetQuery,
+          recurringQuery,
+        ])
 
       if (catRes.error) throw catRes.error
       if (txRes.error) throw txRes.error
       if (shiftRes.error) throw shiftRes.error
+      if (budgetRes.error) throw budgetRes.error
+      if (recurringRes.error) throw recurringRes.error
 
       const remoteCats = (catRes.data ?? []).map(normalizeRemoteCategory)
       const remoteTxs = (txRes.data ?? []).map(normalizeRemoteTransaction)
       const remoteShifts = (shiftRes.data ?? []).map(normalizeRemoteGrabShift)
+      const remoteBudgets = (budgetRes.data ?? []).map(normalizeRemoteBudget)
+      const remoteRecurring = (recurringRes.data ?? []).map(
+        normalizeRemoteRecurring,
+      )
 
-      const [localCats, localTxs, localShifts] = await Promise.all([
-        db.categories.toArray(),
-        db.transactions.toArray(),
-        db.grab_shifts.toArray(),
-      ])
+      const [localCats, localTxs, localShifts, localBudgets, localRecurring] =
+        await Promise.all([
+          db.categories.toArray(),
+          db.transactions.toArray(),
+          db.grab_shifts.toArray(),
+          db.budgets.toArray(),
+          db.recurring.toArray(),
+        ])
 
       const catWinners = resolveMergeWinners(localCats, remoteCats)
       const txWinners = resolveMergeWinners(localTxs, remoteTxs)
       const shiftWinners = resolveMergeWinners(localShifts, remoteShifts)
+      const budgetWinners = resolveMergeWinners(localBudgets, remoteBudgets)
+      const recurringWinners = resolveMergeWinners(
+        localRecurring,
+        remoteRecurring,
+      )
 
       await db.transaction(
         'rw',
-        db.categories,
-        db.transactions,
-        db.grab_shifts,
+        [
+          db.categories,
+          db.transactions,
+          db.grab_shifts,
+          db.budgets,
+          db.recurring,
+        ],
         async () => {
           if (catWinners.length > 0) await db.categories.bulkPut(catWinners)
           if (txWinners.length > 0) await db.transactions.bulkPut(txWinners)
           if (shiftWinners.length > 0) {
             await db.grab_shifts.bulkPut(shiftWinners)
+          }
+          if (budgetWinners.length > 0) {
+            await db.budgets.bulkPut(budgetWinners)
+          }
+          if (recurringWinners.length > 0) {
+            await db.recurring.bulkPut(recurringWinners)
           }
         },
       )
@@ -403,14 +564,20 @@ export async function syncWithSupabase(userId: string): Promise<void> {
 export async function clearLocalDatabase(): Promise<void> {
   await db.transaction(
     'rw',
-    db.categories,
-    db.transactions,
-    db.grab_shifts,
-    db.sync_queue,
+    [
+      db.categories,
+      db.transactions,
+      db.grab_shifts,
+      db.budgets,
+      db.recurring,
+      db.sync_queue,
+    ],
     async () => {
       await db.categories.clear()
       await db.transactions.clear()
       await db.grab_shifts.clear()
+      await db.budgets.clear()
+      await db.recurring.clear()
       await db.sync_queue.clear()
     },
   )

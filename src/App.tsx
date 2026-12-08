@@ -40,7 +40,13 @@ export function App() {
     const client = supabase
 
     const applySession = async (
-      session: { user: { id: string; email?: string } } | null,
+      session: {
+        user: {
+          id: string
+          email?: string
+          user_metadata?: Record<string, unknown>
+        }
+      } | null,
     ) => {
       if (!session) {
         useAppStore.getState().setUser(null)
@@ -57,6 +63,11 @@ export function App() {
           .getState()
           .setSyncStatus('error', 'อีเมลนี้ไม่ได้รับอนุญาตให้เข้าใช้งาน')
         return
+      }
+
+      const metaTarget = Number(session.user.user_metadata?.grab_daily_target)
+      if (Number.isFinite(metaTarget) && metaTarget > 0) {
+        useAppStore.getState().setGrabDailyTarget(metaTarget)
       }
 
       useAppStore.getState().setUser({

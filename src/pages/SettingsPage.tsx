@@ -104,12 +104,22 @@ export function SettingsPage() {
 
   async function handleExportJson() {
     setErrorMessage(null)
-    const [categories, transactions, grabShifts] = await Promise.all([
-      db.categories.toArray(),
-      db.transactions.toArray(),
-      db.grab_shifts.toArray(),
-    ])
-    const json = buildJsonBackup(categories, transactions, grabShifts)
+    const [categories, transactions, grabShifts, budgets, recurring] =
+      await Promise.all([
+        db.categories.toArray(),
+        db.transactions.toArray(),
+        db.grab_shifts.toArray(),
+        db.budgets.toArray(),
+        db.recurring.toArray(),
+      ])
+    const json = buildJsonBackup(
+      categories,
+      transactions,
+      grabShifts,
+      new Date(),
+      budgets,
+      recurring,
+    )
     triggerDownload(
       `finfin-wallet-backup-${getTodayBangkokISO()}.json`,
       json,

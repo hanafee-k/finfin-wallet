@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type {
+  BudgetRecord,
   CategoryRecord,
   GrabShiftRecord,
+  RecurringRecord,
   TransactionRecord,
 } from '../db'
 import {
+  buildRecurringTransactionDate,
+  computeBudgetStatuses,
+  computeGrabDailyProgress,
   computeGrabShift,
   computeGrabSummary,
+  computeGrabWeekdayStats,
   computeMonthlySummary,
+  computeRecurringInstanceUuid,
+  countGrabGoalDays,
+  findDueRecurringItems,
   GRAB_EXPENSE_CATEGORY_ID,
 } from './calculations'
 
@@ -99,10 +108,6 @@ describe('computeGrabSummary', () => {
     ]
 
     const summary = computeGrabSummary(shifts)
-    // Shift 1 net: 1000 - 200 = 800
-    // Shift 2 net: 440 - 40 = 400
-    // Shift 3 net: 1200 - 200 = 1000
-    // Total net = 2200, activeDays = 2, hours = 15, trips = 30, tip = 180
     expect(summary.shiftCount).toBe(3)
     expect(summary.activeDays).toBe(2)
     expect(summary.totalGross).toBe(2640)
@@ -230,8 +235,6 @@ describe('computeMonthlySummary', () => {
       categories,
     )
 
-    // Dec: income = 5000 + 1000 = 6000; expense = 600 + 200 + 200 = 1000; balance = 5000
-    // Nov: income = 1000; expense = 500 + 100 = 600; balance = 400
     expect(summary.totalIncome).toBe(6000)
     expect(summary.totalExpense).toBe(1000)
     expect(summary.balance).toBe(5000)
@@ -258,5 +261,122 @@ describe('computeMonthlySummary', () => {
       isGrabCost: true,
       grabShiftIds: ['g1'],
     })
+  })
+})
+
+describe('Phase 2: budgets, Grab goal & weekday stats, recurring', () => {
+  const categories: CategoryRecord[] = [
+    {
+      ...baseMeta,
+      id: 'c-food',
+      name: 'อาหาร',
+      type: 'expense',
+      color: '#f97316',
+      is_archived: false,
+    },
+    {
+      ...baseMeta,
+      id: 'c-travel',
+      name: 'เดินทาง',
+      type: 'expense',
+      color: '#3b82f6',
+      is_archived: false,
+    },
+    {
+      ...baseMeta,
+      id: 'c-bill',
+      name: 'ค่าบิล',
+      type: 'expense',
+      color: '#8b5cf6',
+      is_archived: false,
+    },
+  ]
+
+  it('computes budget statuses with ok, warning (>=80%), and over (>100%)', () => {
+    const budgets: BudgetRecord[] = [
+      { ...baseMeta, id: 'b1', category_id: 'c-food', month: '2026-12', limit_amount: 1000 },
+      { ...baseMeta, id: 'b2', category_id: 'c-travel', month: '2026-12', limit_amount: 500 },
+      { ...baseMeta, id: 'b3', category_id: 'c-bill', month: '2026-12', limit_amount: 1000 },
+    ]
+    const txs: TransactionRecord[] = [
+      { ...baseMeta, id: 't1', category_id: 'c-food', type: 'expense', amount: 800, date: '2026-12-05', note: '' },
+      { ...baseMeta, id: 't2', category_id: 'c-travel', type: 'expense', amount: 550, date: '2026-12-06', note: '' },
+      { ...baseMeta, id: 't3', category_id: 'c-bill', type: 'expense', amount: 300, date: '2026-12-06', note: '' },
+    ]
+
+    const statuses = computeBudgetStatuses('2026-12', budgets, txs, categories)
+    expect(statuses).toHaveLength(3)
+    expect(statuses[0]).toMatchObject({
+      categoryId: 'c-travel',
+      percentUsed: 110,
+      remainingAmount: -50,
+      status: 'over',
+    })
+    expect(statuses[1]).toMatchObject({
+      categoryId: 'c-food',
+      percentUsed: 80,
+      remainingAmount: 200,
+      status: 'warning',
+    })
+    expect(statuses[2]).toMatchObject({
+      categoryId: 'c-bill',
+      percentUsed: 30,
+      remainingAmount: 700,
+      status: 'ok',
+    })
+  })
+
+  it('computes Grab daily goal progress and weekday best earner', () => {
+    // 2026-12-05 is Saturday, 2026-12-07 is Monday
+    const shifts: GrabShiftRecord[] = [
+      { ...baseMeta, id: 'g1', date: '2026-12-05', fare: 1200, tip: 100, bonus: 200, trips: 15, hours: 6, fuel_cost: 200, other_cost: 0, note: '' },
+      { ...baseMeta, id: 'g2', date: '2026-12-07', fare: 500, tip: 50, bonus: 0, trips: 8, hours: 4, fuel_cost: 100, other_cost: 0, note: '' },
+      { ...baseMeta, id: 'g3', date: '2026-12-07', fare: 600, tip: 50, bonus: 100, trips: 9, hours: 4, fuel_cost: 100, other_cost: 0, note: '' },
+    ]
+
+    // Dec 5 net = 1300, Dec 7 net = 450 + 650 = 1100
+    const progress = computeGrabDailyProgress(shifts, '2026-12-07', 1000)
+    expect(progress.netToday).toBe(1100)
+    expect(progress.achieved).toBe(true)
+    expect(progress.remaining).toBe(0)
+
+    const goalDays = countGrabGoalDays(shifts, '2026-12', 1200)
+    expect(goalDays).toEqual({ hitDays: 1, totalDays: 2 })
+
+    const analysis = computeGrabWeekdayStats(shifts)
+    expect(analysis.bestDay?.weekday).toBe(6) // Saturday = 1300 > Monday = 1100
+    expect(analysis.bestDay?.avgNetPerDay).toBe(1300)
+  })
+
+  it('clamps recurring date in short months and generates deterministic non-duplicating due items', () => {
+    expect(buildRecurringTransactionDate('2026-02', 31)).toBe('2026-02-28')
+    expect(buildRecurringTransactionDate('2026-04', 31)).toBe('2026-04-30')
+
+    const idA = computeRecurringInstanceUuid('rec-1', '2026-12')
+    const idB = computeRecurringInstanceUuid('rec-1', '2026-12')
+    expect(idA).toBe(idB)
+    expect(idA).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    )
+
+    const recurring: RecurringRecord[] = [
+      { ...baseMeta, id: 'rec-1', category_id: 'c-bill', amount: 599, day_of_month: 5, note: 'ค่าเน็ต', active: true },
+      { ...baseMeta, id: 'rec-2', category_id: 'c-bill', amount: 3000, day_of_month: 25, note: 'ค่างวด', active: true },
+      { ...baseMeta, id: 'rec-3', category_id: 'c-bill', amount: 100, day_of_month: 1, note: 'ปิดไว้', active: false },
+    ]
+
+    // On 2026-12-08: rec-1 (day 5) is due, rec-2 (day 25) not yet due, rec-3 inactive
+    const dueFirst = findDueRecurringItems(recurring, [], '2026-12-08')
+    expect(dueFirst).toHaveLength(1)
+    expect(dueFirst[0].recurring.id).toBe('rec-1')
+    expect(dueFirst[0].dueDate).toBe('2026-12-05')
+
+    // Once posted (even if soft-deleted later), it won't reappear as due
+    const dueAfterPost = findDueRecurringItems(
+      recurring,
+      [{ id: dueFirst[0].instanceId }],
+      '2026-12-08',
+    )
+    expect(dueAfterPost).toHaveLength(0)
   })
 })

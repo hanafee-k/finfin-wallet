@@ -1,14 +1,40 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronLeft, ChevronRight, Pencil, Trash2, X } from 'lucide-react'
+import confetti from 'canvas-confetti'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Target,
+  Trash2,
+  Trophy,
+  X,
+} from 'lucide-react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { db, type GrabShiftRecord } from '../db'
 import {
   addGrabShift,
   deleteGrabShift,
   updateGrabShift,
 } from '../db/repository'
-import { computeGrabShift, computeGrabSummary } from '../lib/calculations'
 import {
+  computeGrabDailyProgress,
+  computeGrabShift,
+  computeGrabSummary,
+  computeGrabWeekdayStats,
+  countGrabGoalDays,
+} from '../lib/calculations'
+import {
+  cn,
   formatBaht,
   formatThaiDate,
   formatThaiMonth,
@@ -16,11 +42,24 @@ import {
   getTodayBangkokISO,
   shiftYearMonth,
 } from '../lib/format'
+import { supabase } from '../lib/supabase'
+import { useAppStore } from '../store/useAppStore'
 
 export function GrabPage() {
+  const todayISO = getTodayBangkokISO()
+  const grabDailyTarget = useAppStore((s) => s.grabDailyTarget)
+  const setGrabDailyTarget = useAppStore((s) => s.setGrabDailyTarget)
+  const user = useAppStore((s) => s.user)
+
   const [selectedMonth, setSelectedMonth] = useState(() =>
     getCurrentMonthBangkok(),
   )
+  const [editingGoal, setEditingGoal] = useState(false)
+  const [goalDraft, setGoalDraft] = useState(() =>
+    grabDailyTarget > 0 ? String(grabDailyTarget) : '',
+  )
+  const [weekdayScope, setWeekdayScope] = useState<'all' | 'month'>('all')
+
   const [date, setDate] = useState(() => getTodayBangkokISO())
   const [fare, setFare] = useState('')
   const [tip, setTip] = useState('')
@@ -53,6 +92,22 @@ export function GrabPage() {
 
   const stats = useMemo(() => computeGrabSummary(monthShifts), [monthShifts])
 
+  const dailyGoalProgress = useMemo(
+    () => computeGrabDailyProgress(allShifts, todayISO, grabDailyTarget),
+    [allShifts, todayISO, grabDailyTarget],
+  )
+
+  const monthGoalDays = useMemo(
+    () => countGrabGoalDays(allShifts, selectedMonth, grabDailyTarget),
+    [allShifts, selectedMonth, grabDailyTarget],
+  )
+
+  const weekdayAnalysis = useMemo(
+    () =>
+      computeGrabWeekdayStats(weekdayScope === 'all' ? allShifts : monthShifts),
+    [weekdayScope, allShifts, monthShifts],
+  )
+
   const livePreview = useMemo(
     () =>
       computeGrabShift({
@@ -64,6 +119,16 @@ export function GrabPage() {
       }),
     [fare, tip, bonus, fuelCost, otherCost],
   )
+
+  async function handleSaveGoal(e: FormEvent) {
+    e.preventDefault()
+    const num = Math.max(0, Math.round(Number(goalDraft) || 0))
+    setGrabDailyTarget(num)
+    setEditingGoal(false)
+    if (user && supabase) {
+      void supabase.auth.updateUser({ data: { grab_daily_target: num } })
+    }
+  }
 
   function resetForm() {
     setDate(getTodayBangkokISO())
@@ -100,6 +165,8 @@ export function GrabPage() {
     setError(null)
     setFeedback(null)
 
+    const wasAchieved = dailyGoalProgress.achieved
+
     const payload = {
       date,
       fare: Number(fare) || 0,
@@ -120,6 +187,16 @@ export function GrabPage() {
         await addGrabShift(payload)
         setFeedback('บันทึกรอบขับ Grab แล้ว')
       }
+
+      if (
+        !wasAchieved &&
+        date === todayISO &&
+        grabDailyTarget > 0 &&
+        dailyGoalProgress.netToday + livePreview.netIncome >= grabDailyTarget
+      ) {
+        void confetti({ particleCount: 55, spread: 60, origin: { y: 0.7 } })
+      }
+
       setSelectedMonth(date.slice(0, 7))
       resetForm()
     } catch (err) {
@@ -160,7 +237,8 @@ export function GrabPage() {
       <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-sm">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-emerald-100">
-            รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน · {stats.totalTrips} เที่ยว)
+            รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
+            {stats.totalTrips} เที่ยว)
           </span>
         </div>
         <p className="mt-1 text-2xl font-bold">{formatBaht(stats.totalNet)}</p>
@@ -187,10 +265,101 @@ export function GrabPage() {
               ทิปเฉลี่ย / เที่ยว (ต่อกะ)
             </span>
             <p className="mt-0.5 font-bold">
-              {formatBaht(stats.avgTipPerTrip)} ({formatBaht(stats.avgTipPerShift)})
+              {formatBaht(stats.avgTipPerTrip)} (
+              {formatBaht(stats.avgTipPerShift)})
             </p>
           </div>
         </div>
+      </div>
+
+      {/* เป้าหมายรายได้ Grab รายวัน */}
+      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-slate-900">
+              เป้าหมายรายได้สุทธิวันนี้
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setGoalDraft(grabDailyTarget > 0 ? String(grabDailyTarget) : '')
+              setEditingGoal((v) => !v)
+            }}
+            className="text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            {editingGoal
+              ? 'ปิด'
+              : grabDailyTarget > 0
+                ? 'แก้เป้า'
+                : 'ตั้งเป้า'}
+          </button>
+        </div>
+
+        {editingGoal && (
+          <form onSubmit={handleSaveGoal} className="flex gap-2">
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              step="50"
+              value={goalDraft}
+              onChange={(e) => setGoalDraft(e.target.value)}
+              placeholder="เช่น 1200"
+              className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              บันทึก
+            </button>
+          </form>
+        )}
+
+        {grabDailyTarget <= 0 ? (
+          <p className="text-xs text-slate-500">
+            ยังไม่ได้ตั้งเป้าหมายรายวัน กด “ตั้งเป้า” เพื่อดูความคืบหน้าระหว่างวิ่งงาน
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="font-semibold text-slate-800">
+                วันนี้ {formatBaht(dailyGoalProgress.netToday)} /{' '}
+                {formatBaht(dailyGoalProgress.target)} (
+                {dailyGoalProgress.percent}%)
+              </span>
+              <span
+                className={cn(
+                  'font-semibold',
+                  dailyGoalProgress.achieved
+                    ? 'text-emerald-600'
+                    : 'text-slate-500',
+                )}
+              >
+                {dailyGoalProgress.achieved
+                  ? 'ถึงเป้าแล้ว!'
+                  : `อีก ${formatBaht(dailyGoalProgress.remaining)}`}
+              </span>
+            </div>
+
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all',
+                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-teal-600',
+                )}
+                style={{ width: `${dailyGoalProgress.percent}%` }}
+              />
+            </div>
+
+            <p className="text-[11px] text-slate-500">
+              เดือนนี้ทำถึงเป้าแล้ว {monthGoalDays.hitDays} /{' '}
+              {monthGoalDays.totalDays} วันที่ขับ
+            </p>
+          </div>
+        )}
       </div>
 
       <form
@@ -375,6 +544,94 @@ export function GrabPage() {
           {editingId ? 'บันทึกการแก้ไขรอบขับ' : 'บันทึกรอบขับ Grab'}
         </button>
       </form>
+
+      {/* สรุปวันไหนในสัปดาห์ทำเงินดีสุด */}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-slate-900">
+              วันทำเงินดีสุดในสัปดาห์
+            </h3>
+          </div>
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+            <button
+              type="button"
+              onClick={() => setWeekdayScope('all')}
+              className={cn(
+                'rounded-md px-2 py-0.5',
+                weekdayScope === 'all'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500',
+              )}
+            >
+              ทั้งหมด
+            </button>
+            <button
+              type="button"
+              onClick={() => setWeekdayScope('month')}
+              className={cn(
+                'rounded-md px-2 py-0.5',
+                weekdayScope === 'month'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500',
+              )}
+            >
+              เดือนนี้
+            </button>
+          </div>
+        </div>
+
+        {!weekdayAnalysis.bestDay ? (
+          <p className="py-4 text-center text-xs text-slate-400">
+            ยังไม่มีข้อมูลรอบขับเพียงพอสำหรับวิเคราะห์รายวัน
+          </p>
+        ) : (
+          <>
+            <div className="rounded-xl bg-amber-50/80 p-3 text-xs text-amber-900">
+              <p className="font-semibold">
+                {weekdayAnalysis.bestDay.fullLabel} ทำเงินเฉลี่ยดีที่สุด:{' '}
+                <span className="text-emerald-700">
+                  {formatBaht(weekdayAnalysis.bestDay.avgNetPerDay)}/วัน
+                </span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-amber-800">
+                เก็บข้อมูลแล้ว {weekdayAnalysis.bestDay.activeDays} วัน · เฉลี่ย{' '}
+                {weekdayAnalysis.bestDay.avgTripsPerDay} เที่ยว/วัน ·{' '}
+                {weekdayAnalysis.bestDay.avgHoursPerDay} ชม./วัน
+              </p>
+            </div>
+
+            <div className="h-44 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weekdayAnalysis.days}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} width={46} />
+                  <Tooltip
+                    formatter={(value) => [
+                      `${formatBaht(Number(value ?? 0))}/วัน`,
+                      'เฉลี่ยสุทธิ',
+                    ]}
+                  />
+                  <Bar dataKey="avgNetPerDay" radius={[6, 6, 0, 0]}>
+                    {weekdayAnalysis.days.map((d) => (
+                      <Cell
+                        key={d.weekday}
+                        fill={
+                          d.weekday === weekdayAnalysis.bestDay?.weekday
+                            ? '#059669'
+                            : '#94a3b8'
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </>
+        )}
+      </div>
 
       <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h3 className="text-sm font-semibold text-slate-900">

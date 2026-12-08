@@ -1,6 +1,8 @@
 import type {
+  BudgetRecord,
   CategoryRecord,
   GrabShiftRecord,
+  RecurringRecord,
   TransactionRecord,
 } from '../db'
 import { isValidISODate, roundMoney } from './format'
@@ -11,6 +13,8 @@ export interface WalletBackupPayload {
   categories: CategoryRecord[]
   transactions: TransactionRecord[]
   grab_shifts: GrabShiftRecord[]
+  budgets?: BudgetRecord[]
+  recurring?: RecurringRecord[]
 }
 
 export function buildJsonBackup(
@@ -18,6 +22,8 @@ export function buildJsonBackup(
   transactions: readonly TransactionRecord[],
   grabShifts: readonly GrabShiftRecord[],
   now: Date = new Date(),
+  budgets: readonly BudgetRecord[] = [],
+  recurring: readonly RecurringRecord[] = [],
 ): string {
   const payload: WalletBackupPayload = {
     version: 1,
@@ -25,6 +31,8 @@ export function buildJsonBackup(
     categories: [...categories],
     transactions: [...transactions],
     grab_shifts: [...grabShifts],
+    budgets: [...budgets],
+    recurring: [...recurring],
   }
   return JSON.stringify(payload, null, 2)
 }
