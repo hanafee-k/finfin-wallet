@@ -19,6 +19,26 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { useAppStore } from '../store/useAppStore'
 
 const LAST_SYNC_STORAGE_PREFIX = 'finfin_last_sync_'
+const SYNC_PAGE_SIZE = 1000
+
+export function formatSyncError(error: unknown, context?: string): string {
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>
+    const message = typeof record.message === 'string' ? record.message : null
+    const code = typeof record.code === 'string' ? record.code : null
+    const details = typeof record.details === 'string' ? record.details : null
+    if (message) {
+      const suffix = code ? ` (${code})` : ''
+      const detailSuffix = details && details !== message ? ` — ${details}` : ''
+      const prefix = context ? `${context}: ` : ''
+      return `${prefix}${message}${suffix}${detailSuffix}`
+    }
+  }
+  if (error instanceof Error) {
+    return context ? `${context}: ${error.message}` : error.message
+  }
+  return context ? `${context}: ไม่สามารถซิงค์ข้อมูลได้` : 'ไม่สามารถซิงค์ข้อมูลได้'
+}
 
 export function getLastSyncTimestamp(userId: string): string | null {
   try {
@@ -649,19 +669,26 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         }
       }
 
-      if (queueItems.length > 0) {
-        await db.sync_queue.bulkDelete(queueItems.map((q) => q.key))
-      }
-
-      // 2. Pull remote changes since last sync (or all rows on first sync)
-      const since = getLastSyncTimestamp(userId)
-
+      // 2. Pull the complete remote table in pages.
+      // A full merge avoids stale timestamp gaps and missing rows in large databases.
       const pullTable = async (tableName: SyncTableName) => {
-        let q = supabase!.from(tableName).select('*').eq('user_id', userId)
-        if (since) q = q.gte('updated_at', since)
-        const res = await q
-        if (res.error) throw res.error
-        return res.data ?? []
+        const allRows: Record<string, unknown>[] = []
+        for (let from = 0; ; from += SYNC_PAGE_SIZE) {
+          const to = from + SYNC_PAGE_SIZE - 1
+          const { data, error } = await supabase!
+            .from(tableName)
+            .select('*')
+            .eq('user_id', userId)
+            .order('updated_at', { ascending: true })
+            .range(from, to)
+          if (error) {
+            throw new Error(formatSyncError(error, `ดึงข้อมูลตาราง ${tableName}`))
+          }
+          const rows = (data ?? []) as Record<string, unknown>[]
+          allRows.push(...rows)
+          if (rows.length < SYNC_PAGE_SIZE) break
+        }
+        return allRows
       }
 
       const [
@@ -793,6 +820,11 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         },
       )
 
+      // Queue entries are removed only after push and merge complete.
+      if (queueItems.length > 0) {
+        await db.sync_queue.bulkDelete(queueItems.map((q) => q.key))
+      }
+
       const seeded = await ensureDefaultCategories(userId, true)
       if (seeded) {
         syncQueuedAgain = true
@@ -803,8 +835,7 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       useAppStore.getState().setLastSyncedAt(syncedNow)
       useAppStore.getState().setSyncStatus('synced')
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'ไม่สามารถซิงค์ข้อมูลได้'
+      const message = formatSyncError(err)
       useAppStore.getState().setSyncStatus('error', message)
     } finally {
       activeSyncPromise = null

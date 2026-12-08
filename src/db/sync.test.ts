@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatSyncError,
   normalizeRemoteGrabShift,
   normalizeRemoteTransaction,
   resolveMergeWinners,
@@ -55,5 +56,15 @@ describe('sync helpers', () => {
     expect(shift.tip).toBe(45.5)
     expect(shift.trips).toBe(12)
     expect(shift.fuel_cost).toBe(120.25)
+  })
+
+  it('formats detailed sync errors', () => {
+    expect(formatSyncError({
+      message: 'permission denied',
+      code: '42501',
+      details: 'policy violation',
+    }, 'ดึงข้อมูลตาราง transactions')).toBe(
+      'ดึงข้อมูลตาราง transactions: permission denied (42501) — policy violation',
+    )
   })
 })
