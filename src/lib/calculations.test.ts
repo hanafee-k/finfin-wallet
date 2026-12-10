@@ -20,12 +20,14 @@ import {
   computeGrabShift,
   computeGrabSummary,
   computeGrabWeekdayStats,
+  computeIncomeOverview,
   computeInstallmentStats,
   computeMonthlySummary,
   computeRecurringInstanceUuid,
   computeYearlySummary,
   countGrabGoalDays,
   findDueRecurringItems,
+  getDaysInMonth,
   GRAB_EXPENSE_CATEGORY_ID,
 } from './calculations'
 
@@ -542,5 +544,54 @@ describe('Allocation spends, installments, and unified history', () => {
     })
     expect(searched).toHaveLength(1)
     expect(searched[0].items[0].amount).toBe(320)
+  })
+})
+
+describe('computeIncomeOverview', () => {
+  it('computes calendar days in month including leap years', () => {
+    expect(getDaysInMonth('2026-11')).toBe(30)
+    expect(getDaysInMonth('2026-12')).toBe(31)
+    expect(getDaysInMonth('2026-02')).toBe(28)
+    expect(getDaysInMonth('2024-02')).toBe(29)
+  })
+
+  it('aggregates all-time recorded income days, total income, daily avg, and monthly cards newest-first', () => {
+    const txs: TransactionRecord[] = [
+      { ...baseMeta, id: 't1', category_id: 'c-sal', type: 'income', amount: 500, date: '2026-11-10', note: '' },
+      // Same date as grab shift g1 -> should count as 1 unique day in Dec
+      { ...baseMeta, id: 't2', category_id: 'c-sal', type: 'income', amount: 100, date: '2026-12-04', note: '' },
+      // Expense must not count as income day
+      { ...baseMeta, id: 't3', category_id: 'c-bill', type: 'expense', amount: 150, date: '2026-11-12', note: '' },
+      // Deleted income must be ignored
+      { ...baseMeta, id: 't4', category_id: 'c-sal', type: 'income', amount: 999, date: '2026-10-01', note: '', deleted: true },
+    ]
+    const shifts: GrabShiftRecord[] = [
+      { ...baseMeta, id: 'g1', date: '2026-12-04', fare: 428, tip: 10, bonus: 0, trips: 0, hours: 0, fuel_cost: 0, other_cost: 0, note: '' },
+      { ...baseMeta, id: 'g2', date: '2026-11-28', fare: 461, tip: 20, bonus: 0, trips: 0, hours: 0, fuel_cost: 0, other_cost: 0, note: '' },
+    ]
+
+    const overview = computeIncomeOverview(txs, shifts)
+    // Unique days: 2026-12-04, 2026-11-10, 2026-11-28 = 3 days
+    // Total income: (100 + 438) + 500 + 481 = 1519
+    // Avg/day = Math.round(151900 / 3) satang = 506.33 baht
+    expect(overview.totalRecordedDays).toBe(3)
+    expect(overview.totalIncome).toBe(1519)
+    expect(overview.avgPerDay).toBe(506.33)
+    expect(overview.monthCount).toBe(2)
+
+    expect(overview.months[0]).toMatchObject({
+      month: '2026-12',
+      recordedDays: 1,
+      daysInMonth: 31,
+      totalIncome: 538,
+      avgPerDay: 538,
+    })
+    expect(overview.months[1]).toMatchObject({
+      month: '2026-11',
+      recordedDays: 2,
+      daysInMonth: 30,
+      totalIncome: 981,
+      avgPerDay: 490.5,
+    })
   })
 })

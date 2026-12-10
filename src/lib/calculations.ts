@@ -1096,3 +1096,107 @@ export function buildUnifiedHistory(params: {
       items: g.items,
     }))
 }
+
+export function getDaysInMonth(yearMonth: string): number {
+  const match = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim())
+  if (!match) return 30
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return 30
+  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+}
+
+export interface IncomeOverviewMonthRow {
+  month: string
+  recordedDays: number
+  daysInMonth: number
+  totalIncome: number
+  avgPerDay: number
+  progressPercent: number
+}
+
+export interface IncomeOverviewResult {
+  totalRecordedDays: number
+  totalIncome: number
+  avgPerDay: number
+  monthCount: number
+  months: IncomeOverviewMonthRow[]
+}
+
+export function computeIncomeOverview(
+  transactions: readonly TransactionRecord[],
+  grabShifts: readonly GrabShiftRecord[],
+): IncomeOverviewResult {
+  const allDates = new Set<string>()
+  const byMonth = new Map<
+    string,
+    { dates: Set<string>; incomeSatang: number }
+  >()
+  let totalSatang = 0
+
+  const addIncomeEntry = (date: string, amountSatang: number) => {
+    if (amountSatang <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    const month = date.slice(0, 7)
+    allDates.add(date)
+    totalSatang += amountSatang
+    let bucket = byMonth.get(month)
+    if (!bucket) {
+      bucket = { dates: new Set<string>(), incomeSatang: 0 }
+      byMonth.set(month, bucket)
+    }
+    bucket.dates.add(date)
+    bucket.incomeSatang += amountSatang
+  }
+
+  for (const tx of transactions) {
+    if (tx.deleted || tx.type !== 'income') continue
+    addIncomeEntry(tx.date, toSatang(tx.amount))
+  }
+
+  for (const shift of grabShifts) {
+    if (shift.deleted) continue
+    const grossSatang =
+      toSatang(shift.fare) + toSatang(shift.tip) + toSatang(shift.bonus)
+    addIncomeEntry(shift.date, grossSatang)
+  }
+
+  const totalRecordedDays = allDates.size
+  const totalIncome = fromSatang(totalSatang)
+  const avgPerDay =
+    totalRecordedDays > 0
+      ? fromSatang(Math.round(totalSatang / totalRecordedDays))
+      : 0
+
+  const months: IncomeOverviewMonthRow[] = Array.from(byMonth.entries())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([month, bucket]) => {
+      const recordedDays = bucket.dates.size
+      const daysInMonth = getDaysInMonth(month)
+      const monthIncome = fromSatang(bucket.incomeSatang)
+      const monthAvg =
+        recordedDays > 0
+          ? fromSatang(Math.round(bucket.incomeSatang / recordedDays))
+          : 0
+      const progressPercent =
+        daysInMonth > 0
+          ? Math.min(100, Math.round((recordedDays / daysInMonth) * 1000) / 10)
+          : 0
+
+      return {
+        month,
+        recordedDays,
+        daysInMonth,
+        totalIncome: monthIncome,
+        avgPerDay: monthAvg,
+        progressPercent,
+      }
+    })
+
+  return {
+    totalRecordedDays,
+    totalIncome,
+    avgPerDay,
+    monthCount: months.length,
+    months,
+  }
+}
