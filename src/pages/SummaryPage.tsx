@@ -486,7 +486,7 @@ export function SummaryPage() {
               <button
                 type="button"
                 onClick={() => openSpendModal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#CE6B42] px-3 py-2 text-xs font-semibold text-white hover:bg-[#B85A33]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C15F37] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A84D2C]"
               >
                 <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 หักใช้เงิน
@@ -617,7 +617,7 @@ export function SummaryPage() {
                             <button
                               type="button"
                               onClick={() => openSpendModal(item.categoryId)}
-                              className="shrink-0 rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#B85A33] hover:bg-orange-50"
+                              className="shrink-0 rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#A84D2C] hover:bg-orange-50"
                             >
                               หักใช้เงิน
                             </button>
@@ -689,7 +689,7 @@ export function SummaryPage() {
                                       <div className="min-w-0">
                                         <p className="font-medium text-[#1A1A1A]">
                                           {formatThaiDate(sp.date)} ·{' '}
-                                          <span className="text-[#B85A33]">
+                                          <span className="text-[#A84D2C]">
                                             {SOURCE_LABEL[sp.source_type]}
                                           </span>
                                         </p>
@@ -753,7 +753,7 @@ export function SummaryPage() {
                 <button
                   type="button"
                   onClick={handleCopyPrevBudgets}
-                  className="text-[11px] font-semibold text-[#CE6B42] hover:underline"
+                  className="text-[11px] font-semibold text-[#C15F37] hover:underline"
                 >
                   ใช้ค่าเดือนก่อน ({prevMonthBudgets.length})
                 </button>
@@ -768,7 +768,7 @@ export function SummaryPage() {
                 <select
                   value={budgetCategoryId}
                   onChange={(e) => setBudgetCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 >
                   {expenseCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -790,7 +790,7 @@ export function SummaryPage() {
                   onChange={(e) => setBudgetLimit(e.target.value)}
                   placeholder="3000"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
             </div>
@@ -807,7 +807,7 @@ export function SummaryPage() {
             <button
               type="submit"
               disabled={expenseCategories.length === 0}
-              className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33] disabled:opacity-50"
+              className="w-full rounded-xl bg-[#C15F37] py-2.5 text-sm font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-50"
             >
               บันทึกงบประมาณ
             </button>
@@ -821,7 +821,7 @@ export function SummaryPage() {
               <button
                 type="button"
                 onClick={() => openSpendModal()}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#CE6B42] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B85A33]"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#C15F37] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#A84D2C]"
               >
                 <MinusCircle className="h-3.5 w-3.5" />
                 หักใช้เงิน
@@ -865,7 +865,7 @@ export function SummaryPage() {
                           <button
                             type="button"
                             onClick={() => openSpendModal(b.categoryId)}
-                            className="rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#B85A33] hover:bg-orange-50"
+                            className="rounded-lg border border-[#EED8CC] bg-[#FBF1EC] px-2 py-1 text-[10px] font-semibold text-[#A84D2C] hover:bg-orange-50"
                           >
                             หักใช้เงิน
                           </button>
@@ -950,14 +950,14 @@ export function SummaryPage() {
                       <div className="flex min-w-0 items-start gap-2">
                         <span
                           className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: cat?.color ?? '#CE6B42' }}
+                          style={{ backgroundColor: cat?.color ?? '#C15F37' }}
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <p className="truncate text-sm font-medium text-[#1A1A1A]">
                               {cat?.name ?? 'ไม่ระบุหมวด'}
                             </p>
-                            <span className="rounded-full bg-[#FBF1EC] px-2 py-0.5 text-[10px] font-medium text-[#B85A33]">
+                            <span className="rounded-full bg-[#FBF1EC] px-2 py-0.5 text-[10px] font-medium text-[#A84D2C]">
                               {SOURCE_LABEL[sp.source_type]}
                             </span>
                           </div>
@@ -1001,7 +1001,7 @@ export function SummaryPage() {
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#CE6B42] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B85A33]"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 ส่งออก Excel

@@ -15,8 +15,8 @@ export default {
         },
         line: '#E5E7EB',
         accent: {
-          DEFAULT: '#CE6B42',
-          hover: '#B85A33',
+          DEFAULT: '#C15F37',
+          hover: '#A84D2C',
           soft: '#FBF1EC',
           border: '#EED8CC',
         },

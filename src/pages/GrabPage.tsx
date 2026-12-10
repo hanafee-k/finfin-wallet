@@ -284,7 +284,7 @@ export function GrabPage() {
       <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Target className="h-4 w-4 text-[#CE6B42]" aria-hidden="true" />
+            <Target className="h-4 w-4 text-[#C15F37]" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-[#1A1A1A]">
               เป้าหมายรายได้สุทธิวันนี้
             </h2>
@@ -295,7 +295,7 @@ export function GrabPage() {
               setGoalDraft(grabDailyTarget > 0 ? String(grabDailyTarget) : '')
               setEditingGoal((v) => !v)
             }}
-            className="text-xs font-semibold text-[#CE6B42] hover:underline"
+            className="text-xs font-semibold text-[#C15F37] hover:underline"
           >
             {editingGoal
               ? 'ปิด'
@@ -315,11 +315,11 @@ export function GrabPage() {
               value={goalDraft}
               onChange={(e) => setGoalDraft(e.target.value)}
               placeholder="เช่น 1200"
-              className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-1.5 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#CE6B42] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B85A33]"
+              className="rounded-xl bg-[#C15F37] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
             >
               บันทึก
             </button>
@@ -356,7 +356,7 @@ export function GrabPage() {
               <div
                 className={cn(
                   'h-full rounded-full transition-all',
-                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-[#CE6B42]',
+                  dailyGoalProgress.achieved ? 'bg-emerald-500' : 'bg-[#C15F37]',
                 )}
                 style={{ width: `${dailyGoalProgress.percent}%` }}
               />
@@ -399,7 +399,7 @@ export function GrabPage() {
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
           />
         </div>
 
@@ -416,7 +416,7 @@ export function GrabPage() {
               value={fare}
               onChange={(e) => setFare(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
           <div>
@@ -431,7 +431,7 @@ export function GrabPage() {
               value={tip}
               onChange={(e) => setTip(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
           <div>
@@ -446,7 +446,7 @@ export function GrabPage() {
               value={bonus}
               onChange={(e) => setBonus(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
         </div>
@@ -464,7 +464,7 @@ export function GrabPage() {
               value={trips}
               onChange={(e) => setTrips(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
           <div>
@@ -479,7 +479,7 @@ export function GrabPage() {
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
         </div>
@@ -497,7 +497,7 @@ export function GrabPage() {
               value={fuelCost}
               onChange={(e) => setFuelCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#C15F37]"
             />
           </div>
           <div>
@@ -512,7 +512,7 @@ export function GrabPage() {
               value={otherCost}
               onChange={(e) => setOtherCost(e.target.value)}
               placeholder="0"
-              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-sm text-rose-600 outline-none focus:border-[#C15F37]"
             />
           </div>
         </div>
@@ -526,7 +526,7 @@ export function GrabPage() {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="เช่น วิ่งโซนเมือง กะเย็น"
-            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
           />
         </div>
 
@@ -547,7 +547,7 @@ export function GrabPage() {
 
         <button
           type="submit"
-          className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33]"
+          className="w-full rounded-xl bg-[#C15F37] py-2.5 text-sm font-semibold text-white hover:bg-[#A84D2C]"
         >
           {editingId ? 'บันทึกการแก้ไขรอบขับ' : 'บันทึกรอบขับ Grab'}
         </button>
@@ -599,7 +599,7 @@ export function GrabPage() {
             <div className="rounded-xl bg-[#FBF1EC] p-3 text-xs text-[#1A1A1A]">
               <p className="font-semibold">
                 {weekdayAnalysis.bestDay.fullLabel} ทำเงินเฉลี่ยดีที่สุด:{' '}
-                <span className="text-[#B85A33]">
+                <span className="text-[#A84D2C]">
                   {formatBaht(weekdayAnalysis.bestDay.avgNetPerDay)}/วัน
                 </span>
               </p>
@@ -628,7 +628,7 @@ export function GrabPage() {
                         key={d.weekday}
                         fill={
                           d.weekday === weekdayAnalysis.bestDay?.weekday
-                            ? '#CE6B42'
+                            ? '#C15F37'
                             : '#CBD5E1'
                         }
                       />

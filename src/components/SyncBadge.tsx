@@ -48,7 +48,7 @@ export function SyncBadge() {
         to="/login"
         className="inline-flex items-center gap-1.5 rounded-full border border-[#EED8CC] bg-[#FBF1EC] px-2.5 py-1 text-xs font-medium text-[#1A1A1A] hover:bg-orange-50"
       >
-        <LogIn className="h-3.5 w-3.5 text-[#CE6B42]" aria-hidden="true" />
+        <LogIn className="h-3.5 w-3.5 text-[#C15F37]" aria-hidden="true" />
         <span>{isSupabaseConfigured ? 'เข้าสู่ระบบ' : 'โหมดเครื่อง'}</span>
       </Link>
     )

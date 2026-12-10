@@ -70,7 +70,7 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center bg-[#F7F6F3] px-6 py-8">
       <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 text-center shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#CE6B42] text-white shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#C15F37] text-white shadow-sm">
           <Wallet className="h-6 w-6" aria-hidden="true" />
         </div>
         <h1 className="mt-4 text-xl font-bold text-[#1A1A1A]">กระเป๋าตัง</h1>
@@ -93,7 +93,7 @@ export function LoginPage() {
               type="button"
               disabled={loading}
               onClick={handleGoogleLogin}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#CE6B42] px-4 py-3 text-sm font-semibold text-white hover:bg-[#B85A33] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C15F37] px-4 py-3 text-sm font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-60"
             >
               เข้าสู่ระบบด้วย Google (Gmail)
             </button>
@@ -114,14 +114,14 @@ export function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your-email@gmail.com"
                   required
-                  className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
                 <button
                   type="submit"
                   disabled={loading}
                   className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-gray-50 px-3 py-2 text-xs font-semibold text-[#1A1A1A] hover:bg-orange-50 disabled:opacity-60"
                 >
-                  <Mail className="h-3.5 w-3.5 text-[#CE6B42]" aria-hidden="true" />
+                  <Mail className="h-3.5 w-3.5 text-[#C15F37]" aria-hidden="true" />
                   ส่งลิงก์
                 </button>
               </div>
@@ -146,7 +146,7 @@ export function LoginPage() {
 
         <Link
           to="/"
-          className="mt-5 inline-block text-xs font-medium text-[#CE6B42] hover:underline"
+          className="mt-5 inline-block text-xs font-medium text-[#C15F37] hover:underline"
         >
           กลับไปใช้งานแบบออฟไลน์
         </Link>

@@ -291,7 +291,7 @@ export function computeMonthlySummary(
 
     grouped.set(GRAB_EXPENSE_CATEGORY_ID, {
       name: 'ค่าใช้จ่ายขับ Grab',
-      color: '#CE6B42',
+      color: '#C15F37',
       satang: curr.grabCostSatang,
       isGrabCost: true,
       transactionIds: [],
@@ -998,7 +998,7 @@ export function buildUnifiedHistory(params: {
       month: spend.date.slice(0, 7),
       title: cat?.name ?? 'หักจากกระเป๋า',
       subtitle: [sourceBadge, spend.note].filter(Boolean).join(' · '),
-      categoryColor: cat?.color ?? '#CE6B42',
+      categoryColor: cat?.color ?? '#C15F37',
       amount: spend.amount,
       updatedAt: spend.updated_at,
     })
@@ -1043,7 +1043,7 @@ export function buildUnifiedHistory(params: {
         ]
           .filter(Boolean)
           .join(' · '),
-        categoryColor: '#CE6B42',
+        categoryColor: '#C15F37',
         amount: calc.totalCost,
         updatedAt: shift.updated_at,
       })

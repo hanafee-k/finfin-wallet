@@ -96,7 +96,7 @@ export function PocketSpendModal({
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+            className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
           >
             {expenseCategories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -121,7 +121,7 @@ export function PocketSpendModal({
               placeholder="0.00"
               required
               autoFocus
-              className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-bold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-bold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
           <div>
@@ -133,7 +133,7 @@ export function PocketSpendModal({
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
-              className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
         </div>
@@ -147,7 +147,7 @@ export function PocketSpendModal({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="เช่น ซื้อของใช้, ค่ากาแฟ"
-            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+            className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
           />
         </div>
 
@@ -164,7 +164,7 @@ export function PocketSpendModal({
           <button
             type="submit"
             disabled={expenseCategories.length === 0}
-            className="rounded-xl bg-[#CE6B42] py-2.5 text-xs font-semibold text-white hover:bg-[#B85A33] disabled:opacity-50"
+            className="rounded-xl bg-[#C15F37] py-2.5 text-xs font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-50"
           >
             ยืนยันหักเงิน
           </button>

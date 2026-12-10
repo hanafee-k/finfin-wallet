@@ -508,7 +508,7 @@ export function AddPage() {
           <span>เงินเหลือเดือน {formatThaiMonth(currentMonth)}</span>
           <Link
             to="/summary"
-            className="font-semibold text-[#CE6B42] hover:underline"
+            className="font-semibold text-[#C15F37] hover:underline"
           >
             ดูสรุป
           </Link>
@@ -582,7 +582,7 @@ export function AddPage() {
         >
           <span>รายจ่ายประจำ</span>
           {unpaidFixedCount > 0 && (
-            <span className="rounded-full bg-[#FBF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#CE6B42]">
+            <span className="rounded-full bg-[#FBF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#C15F37]">
               {unpaidFixedCount}
             </span>
           )}
@@ -599,7 +599,7 @@ export function AddPage() {
         >
           <span>ผ่อนชำระ</span>
           {activeInstallments.length > 0 && (
-            <span className="rounded-full bg-[#FBF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#CE6B42]">
+            <span className="rounded-full bg-[#FBF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#C15F37]">
               {activeInstallments.length}
             </span>
           )}
@@ -674,7 +674,7 @@ export function AddPage() {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
                 required
-                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-lg font-bold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-lg font-bold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
               />
             </div>
 
@@ -685,7 +685,7 @@ export function AddPage() {
                 </label>
                 <Link
                   to="/categories"
-                  className="text-[11px] font-medium text-[#CE6B42] hover:underline"
+                  className="text-[11px] font-medium text-[#C15F37] hover:underline"
                 >
                   จัดการหมวด
                 </Link>
@@ -706,7 +706,7 @@ export function AddPage() {
                         className={cn(
                           'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
                           selected
-                            ? 'border-[#CE6B42] bg-[#FBF1EC] text-[#B85A33]'
+                            ? 'border-[#C15F37] bg-[#FBF1EC] text-[#A84D2C]'
                             : 'border-[#E5E7EB] bg-white text-[#1A1A1A] hover:bg-gray-50',
                         )}
                       >
@@ -732,7 +732,7 @@ export function AddPage() {
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
               <div>
@@ -744,7 +744,7 @@ export function AddPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="เช่น ข้าวมันไก่"
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
             </div>
@@ -757,7 +757,7 @@ export function AddPage() {
                   </label>
                   <Link
                     to="/categories?tab=accounts"
-                    className="text-[11px] font-medium text-[#CE6B42] hover:underline"
+                    className="text-[11px] font-medium text-[#C15F37] hover:underline"
                   >
                     ยอดคงเหลือ
                   </Link>
@@ -769,7 +769,7 @@ export function AddPage() {
                     className={cn(
                       'rounded-full border px-2.5 py-1 text-[11px] font-medium',
                       accountId === ''
-                        ? 'border-[#CE6B42] bg-[#FBF1EC] text-[#B85A33]'
+                        ? 'border-[#C15F37] bg-[#FBF1EC] text-[#A84D2C]'
                         : 'border-[#E5E7EB] bg-white text-[#4B5563]',
                     )}
                   >
@@ -783,7 +783,7 @@ export function AddPage() {
                       className={cn(
                         'rounded-full border px-2.5 py-1 text-[11px] font-medium',
                         accountId === acc.id
-                          ? 'border-[#CE6B42] bg-[#FBF1EC] text-[#B85A33]'
+                          ? 'border-[#C15F37] bg-[#FBF1EC] text-[#A84D2C]'
                           : 'border-[#E5E7EB] bg-white text-[#1A1A1A]',
                       )}
                     >
@@ -852,7 +852,7 @@ export function AddPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ค้นหาโน้ต, หมวดหมู่, บัญชี, จำนวนเงิน..."
-                className="w-full rounded-xl border border-[#E5E7EB] bg-gray-50 py-2 pl-8 pr-3 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42] focus:bg-white"
+                className="w-full rounded-xl border border-[#E5E7EB] bg-gray-50 py-2 pl-8 pr-3 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37] focus:bg-white"
               />
             </div>
 
@@ -1002,7 +1002,7 @@ export function AddPage() {
                   setFixedFormOpen(true)
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-bold text-[#CE6B42]"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-bold text-[#C15F37]"
               >
                 <Plus className="h-4 w-4" /> เพิ่มรายการ
               </button>
@@ -1023,7 +1023,7 @@ export function AddPage() {
             >
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#1A1A1A]">
-                  <ReceiptText className="h-4 w-4 text-[#CE6B42]" />
+                  <ReceiptText className="h-4 w-4 text-[#C15F37]" />
                   {editingFixedId ? 'แก้ไขรายจ่ายประจำ' : 'เพิ่มรายจ่ายประจำ'}
                 </h2>
                 {editingFixedId && (
@@ -1049,7 +1049,7 @@ export function AddPage() {
                     className={cn(
                       'rounded-full border px-2.5 py-1 text-[11px] font-medium',
                       fixedPreset === preset
-                        ? 'border-[#CE6B42] bg-[#FBF1EC] text-[#B85A33]'
+                        ? 'border-[#C15F37] bg-[#FBF1EC] text-[#A84D2C]'
                         : 'border-[#E5E7EB] bg-white text-[#4B5563]',
                     )}
                   >
@@ -1069,7 +1069,7 @@ export function AddPage() {
                     onChange={(e) => setFixedName(e.target.value)}
                     placeholder="เช่น ค่าหอ, ค่าเน็ต AIS"
                     required
-                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                   />
                 </div>
                 <div>
@@ -1085,7 +1085,7 @@ export function AddPage() {
                     onChange={(e) => setFixedAmount(e.target.value)}
                     placeholder="500"
                     required
-                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                   />
                 </div>
               </div>
@@ -1103,7 +1103,7 @@ export function AddPage() {
                     value={fixedDueDay}
                     onChange={(e) => setFixedDueDay(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                   />
                 </div>
                 <div>
@@ -1113,7 +1113,7 @@ export function AddPage() {
                   <select
                     value={fixedCategoryId}
                     onChange={(e) => setFixedCategoryId(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                   >
                     {expenseCategories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1133,7 +1133,7 @@ export function AddPage() {
                   value={fixedNote}
                   onChange={(e) => setFixedNote(e.target.value)}
                   placeholder="เช่น จ่ายผ่าน Mobile Banking"
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
 
@@ -1149,7 +1149,7 @@ export function AddPage() {
               <button
                 type="submit"
                 disabled={expenseCategories.length === 0}
-                className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33] disabled:opacity-50"
+                className="w-full rounded-xl bg-[#C15F37] py-2.5 text-sm font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-50"
               >
                 {editingFixedId ? 'บันทึกการแก้ไข' : 'เพิ่มรายจ่ายประจำ'}
               </button>
@@ -1197,7 +1197,7 @@ export function AddPage() {
                               จ่ายแล้ว {formatBaht(item.last_paid_amount ?? item.amount)}
                             </p>
                           ) : (
-                            <p className="mt-1 text-[10px] font-semibold text-[#CE6B42]">
+                            <p className="mt-1 text-[10px] font-semibold text-[#C15F37]">
                               หมวด {cat?.name ?? 'ไม่ระบุ'}
                             </p>
                           )}
@@ -1226,7 +1226,7 @@ export function AddPage() {
                               setFixedFormOpen(true)
                               window.scrollTo({ top: 0, behavior: 'smooth' })
                             }}
-                            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-[#FFF4EE] hover:text-[#CE6B42]"
+                            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-[#FFF4EE] hover:text-[#C15F37]"
                             aria-label="แก้ไขรายจ่ายประจำ"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -1260,7 +1260,7 @@ export function AddPage() {
             className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
             <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#1A1A1A]">
-              <CreditCard className="h-4 w-4 text-[#CE6B42]" />
+              <CreditCard className="h-4 w-4 text-[#C15F37]" />
               เพิ่มรายการผ่อนชำระ
             </h2>
 
@@ -1275,7 +1275,7 @@ export function AddPage() {
                   onChange={(e) => setInstName(e.target.value)}
                   placeholder="เช่น iPhone, มอเตอร์ไซค์"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
               <div>
@@ -1291,7 +1291,7 @@ export function AddPage() {
                   onChange={(e) => setInstMonthly(e.target.value)}
                   placeholder="1500"
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
             </div>
@@ -1308,7 +1308,7 @@ export function AddPage() {
                   value={instTotal}
                   onChange={(e) => setInstTotal(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
               <div>
@@ -1321,7 +1321,7 @@ export function AddPage() {
                   min="0"
                   value={instPaid}
                   onChange={(e) => setInstPaid(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
               <div>
@@ -1336,7 +1336,7 @@ export function AddPage() {
                   value={instDueDay}
                   onChange={(e) => setInstDueDay(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
             </div>
@@ -1349,7 +1349,7 @@ export function AddPage() {
                 <select
                   value={instCategoryId}
                   onChange={(e) => setInstCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 >
                   {expenseCategories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1367,7 +1367,7 @@ export function AddPage() {
                   value={instNote}
                   onChange={(e) => setInstNote(e.target.value)}
                   placeholder="เช่น ผ่อน 0%"
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
             </div>
@@ -1384,7 +1384,7 @@ export function AddPage() {
             <button
               type="submit"
               disabled={expenseCategories.length === 0}
-              className="w-full rounded-xl bg-[#CE6B42] py-2.5 text-sm font-semibold text-white hover:bg-[#B85A33] disabled:opacity-50"
+              className="w-full rounded-xl bg-[#C15F37] py-2.5 text-sm font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-50"
             >
               เพิ่มรายการผ่อนชำระ
             </button>
@@ -1433,7 +1433,7 @@ export function AddPage() {
                             onClick={() =>
                               setPaymentModal({ kind: 'installment', item })
                             }
-                            className="rounded-xl bg-[#CE6B42] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B85A33]"
+                            className="rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
                           >
                             จ่ายงวดนี้
                           </button>
@@ -1456,7 +1456,7 @@ export function AddPage() {
 
                       <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
                         <div
-                          className="h-full rounded-full bg-[#CE6B42] transition-all"
+                          className="h-full rounded-full bg-[#C15F37] transition-all"
                           style={{ width: `${st.progressPercent}%` }}
                         />
                       </div>

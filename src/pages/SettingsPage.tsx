@@ -348,7 +348,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={busy || syncStatus === 'pending'}
                 onClick={handleManualSync}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#CE6B42] px-3 py-2 text-xs font-semibold text-white hover:bg-[#B85A33] disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#C15F37] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 ซิงค์ตอนนี้
@@ -373,7 +373,7 @@ export function SettingsPage() {
             </p>
             <Link
               to="/login"
-              className="inline-flex items-center justify-center rounded-xl bg-[#CE6B42] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B85A33]"
+              className="inline-flex items-center justify-center rounded-xl bg-[#C15F37] px-4 py-2 text-xs font-semibold text-white hover:bg-[#A84D2C]"
             >
               เข้าสู่ระบบด้วย Gmail
             </Link>
@@ -385,7 +385,7 @@ export function SettingsPage() {
       <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-[#CE6B42]" aria-hidden="true" />
+            <Bell className="h-4 w-4 text-[#C15F37]" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-[#1A1A1A]">
               แจ้งเตือนตอนเย็นจดบัญชี
             </h2>
@@ -410,7 +410,7 @@ export function SettingsPage() {
               type="time"
               value={reminderTime}
               onChange={(e) => handleReminderTimeChange(e.target.value)}
-              className="rounded-xl border border-[#E5E7EB] px-2.5 py-1 text-xs text-[#1A1A1A] outline-none focus:border-[#CE6B42]"
+              className="rounded-xl border border-[#E5E7EB] px-2.5 py-1 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
             />
           </div>
           <div className="flex items-center gap-1.5">
@@ -426,7 +426,7 @@ export function SettingsPage() {
               onClick={() => void handleToggleReminder(!reminderEnabled)}
               className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
                 reminderEnabled
-                  ? 'bg-[#CE6B42] hover:bg-[#B85A33]'
+                  ? 'bg-[#C15F37] hover:bg-[#A84D2C]'
                   : 'bg-[#9CA3AF] hover:bg-[#4B5563]'
               }`}
             >
@@ -444,13 +444,13 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex items-center justify-between rounded-xl border border-[#CE6B42]/30 bg-[#FBF1EC] px-3 py-2.5 text-left text-xs font-semibold text-[#1A1A1A] hover:bg-orange-50"
+            className="flex items-center justify-between rounded-xl border border-[#C15F37]/30 bg-[#FBF1EC] px-3 py-2.5 text-left text-xs font-semibold text-[#1A1A1A] hover:bg-orange-50"
           >
             <span className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-[#CE6B42]" />
+              <FileSpreadsheet className="h-4 w-4 text-[#C15F37]" />
               ส่งออกรายงานทั้งปีเป็น Excel (.xlsx)
             </span>
-            <Download className="h-4 w-4 text-[#CE6B42]" />
+            <Download className="h-4 w-4 text-[#C15F37]" />
           </button>
 
           <button
@@ -459,7 +459,7 @@ export function SettingsPage() {
             className="flex items-center justify-between rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-left text-xs font-medium text-[#1A1A1A] hover:bg-gray-50"
           >
             <span className="flex items-center gap-2">
-              <FileJson className="h-4 w-4 text-[#CE6B42]" />
+              <FileJson className="h-4 w-4 text-[#C15F37]" />
               ส่งออกทั้งหมดเป็น JSON (แนะนำสำหรับสำรอง/ย้ายเครื่อง)
             </span>
             <Download className="h-4 w-4 text-[#9CA3AF]" />
@@ -519,7 +519,7 @@ export function SettingsPage() {
             onClick={() => jsonInputRef.current?.click()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#1A1A1A] hover:bg-gray-50"
           >
-            <Upload className="h-4 w-4 text-[#CE6B42]" />
+            <Upload className="h-4 w-4 text-[#C15F37]" />
             นำเข้า JSON
           </button>
           <button
@@ -527,7 +527,7 @@ export function SettingsPage() {
             onClick={() => csvInputRef.current?.click()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3 py-2.5 text-xs font-semibold text-[#1A1A1A] hover:bg-gray-50"
           >
-            <Upload className="h-4 w-4 text-[#CE6B42]" />
+            <Upload className="h-4 w-4 text-[#C15F37]" />
             นำเข้า CSV
           </button>
         </div>

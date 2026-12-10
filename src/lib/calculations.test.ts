@@ -446,7 +446,7 @@ describe('Allocation spends, installments, and unified history', () => {
       id: 'c-bill',
       name: 'ค่าบิล & ที่พัก',
       type: 'expense',
-      color: '#CE6B42',
+      color: '#C15F37',
       is_archived: false,
     },
     {

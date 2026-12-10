@@ -13,7 +13,7 @@ export default defineConfig({
         name: 'กระเป๋าตัง — บันทึกรายรับรายจ่าย & Grab',
         short_name: 'กระเป๋าตัง',
         description: 'เว็บแอปจดรายรับ-รายจ่ายและรายได้ขับ Grab ใช้ออฟไลน์ได้',
-        theme_color: '#CE6B42',
+        theme_color: '#C15F37',
         background_color: '#F7F6F3',
         display: 'standalone',
         orientation: 'portrait',
