@@ -642,14 +642,51 @@ export async function updateAllocationSpend(
   }
   if (!isValidISODate(input.date)) throw new Error('วันที่ใช้ไม่ถูกต้อง')
 
-  await db.allocation_spends.update(id, {
-    category_id: input.category_id,
-    amount: roundMoney(input.amount),
-    date: input.date,
-    note: input.note.trim(),
-    updated_at: new Date().toISOString(),
-  })
-  await markChanged('allocation_spends', id)
+  const now = new Date().toISOString()
+  await db.transaction(
+    'rw',
+    [db.allocation_spends, db.sync_queue],
+    async () => {
+      const existing = await db.allocation_spends.get(id)
+      if (!existing || existing.deleted) {
+        throw new Error('ไม่พบรายการหักเงินนี้')
+      }
+
+      if (existing.source_type === 'installment' && existing.source_id) {
+        const duplicateMonthPayment = await db.allocation_spends
+          .where('source_id')
+          .equals(existing.source_id)
+          .filter(
+            (spend) =>
+              spend.id !== id &&
+              spend.source_type === 'installment' &&
+              spend.date.slice(0, 7) === input.date.slice(0, 7),
+          )
+          .first()
+        if (duplicateMonthPayment) {
+          throw new Error('รายการนี้บันทึกการจ่ายของเดือนนี้แล้ว')
+        }
+      }
+
+      await db.allocation_spends.update(id, {
+        category_id: input.category_id,
+        amount: roundMoney(input.amount),
+        date: input.date,
+        note: input.note.trim(),
+        updated_at: now,
+      })
+      await db.sync_queue.put({
+        key: `allocation_spends:${id}`,
+        table_name: 'allocation_spends',
+        record_id: id,
+        queued_at: now,
+      })
+    },
+  )
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
 }
 
 export async function deleteAllocationSpend(id: string): Promise<void> {
@@ -691,7 +728,7 @@ export async function addFixedExpense(
     throw new Error('ยอดจ่ายต่อเดือนต้องมากกว่า 0')
   }
   if (
-    !Number.isFinite(input.due_day) ||
+    !Number.isInteger(input.due_day) ||
     input.due_day < 1 ||
     input.due_day > 31
   ) {
@@ -852,21 +889,25 @@ export async function addInstallment(
 ): Promise<InstallmentRecord> {
   if (!input.name.trim()) throw new Error('กรุณากรอกชื่อรายการผ่อน')
   if (!input.category_id.trim()) throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
-  if (!Number.isFinite(input.monthly_amount) || input.monthly_amount <= 0) {
+  if (
+    !Number.isFinite(input.monthly_amount) ||
+    input.monthly_amount <= 0 ||
+    roundMoney(input.monthly_amount) <= 0
+  ) {
     throw new Error('ยอดต่องวดต้องมากกว่า 0')
   }
   if (
-    !Number.isFinite(input.total_installments) ||
+    !Number.isInteger(input.total_installments) ||
     input.total_installments < 1
   ) {
-    throw new Error('จำนวนงวดทั้งหมดต้องอย่างน้อย 1 งวด')
+    throw new Error('จำนวนงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 งวดขึ้นไป')
   }
   if (
-    !Number.isFinite(input.paid_installments) ||
+    !Number.isInteger(input.paid_installments) ||
     input.paid_installments < 0 ||
     input.paid_installments > input.total_installments
   ) {
-    throw new Error('จำนวนงวดที่จ่ายแล้วต้องอยู่ระหว่าง 0 ถึงจำนวนงวดทั้งหมด')
+    throw new Error('จำนวนงวดที่จ่ายแล้วต้องเป็นจำนวนเต็มระหว่าง 0 ถึงจำนวนงวดทั้งหมด')
   }
   if (
     !Number.isFinite(input.due_day) ||
@@ -895,6 +936,92 @@ export async function addInstallment(
   return record
 }
 
+export async function updateInstallment(
+  id: string,
+  input: Partial<InstallmentInput>,
+): Promise<void> {
+  if (input.name !== undefined && !input.name.trim()) {
+    throw new Error('กรุณากรอกชื่อรายการผ่อน')
+  }
+  if (
+    input.monthly_amount !== undefined &&
+    (!Number.isFinite(input.monthly_amount) ||
+      input.monthly_amount <= 0 ||
+      roundMoney(input.monthly_amount) <= 0)
+  ) {
+    throw new Error('ยอดต่อเดือนต้องมากกว่า 0')
+  }
+  if (
+    input.total_installments !== undefined &&
+    (!Number.isInteger(input.total_installments) || input.total_installments < 1)
+  ) {
+    throw new Error('จำนวนงวดทั้งหมดต้องอย่างน้อย 1 งวด')
+  }
+  if (input.category_id !== undefined && !input.category_id.trim()) {
+    throw new Error('กรุณาเลือกหมวดเงินที่ใช้')
+  }
+  if (
+    input.due_day !== undefined &&
+    (!Number.isInteger(input.due_day) || input.due_day < 1 || input.due_day > 31)
+  ) {
+    throw new Error('กำหนดวันจ่ายต้องอยู่ระหว่าง 1–31')
+  }
+
+  const now = new Date().toISOString()
+  await db.transaction(
+    'rw',
+    [db.installments, db.allocation_spends, db.sync_queue],
+    async () => {
+      const existing = await db.installments.get(id)
+      if (!existing || existing.deleted) {
+        throw new Error('ไม่พบรายการผ่อนนี้')
+      }
+      const historyCount = await db.allocation_spends
+        .where('source_id')
+        .equals(id)
+        .filter((spend) => spend.source_type === 'installment' && !spend.deleted)
+        .count()
+      const paidCount = Math.max(existing.paid_installments, historyCount)
+      const totalCount =
+        input.total_installments !== undefined
+          ? Math.round(input.total_installments)
+          : existing.total_installments
+      if (totalCount < paidCount) {
+        throw new Error(`จำนวนงวดทั้งหมดต้องไม่น้อยกว่างวดที่จ่ายแล้ว ${paidCount} งวด`)
+      }
+
+      await db.installments.update(id, {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.monthly_amount !== undefined
+          ? { monthly_amount: roundMoney(input.monthly_amount) }
+          : {}),
+        ...(input.total_installments !== undefined
+          ? { total_installments: totalCount }
+          : {}),
+        ...(input.due_day !== undefined
+          ? { due_day: Math.round(input.due_day) }
+          : {}),
+        ...(input.category_id !== undefined
+          ? { category_id: input.category_id }
+          : {}),
+        ...(input.note !== undefined ? { note: input.note.trim() } : {}),
+        paid_installments: paidCount,
+        updated_at: now,
+      })
+      await db.sync_queue.put({
+        key: `installments:${id}`,
+        table_name: 'installments',
+        record_id: id,
+        queued_at: now,
+      })
+    },
+  )
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+}
+
 export async function deleteInstallment(id: string): Promise<void> {
   await db.installments.update(id, {
     deleted: true,
@@ -916,42 +1043,55 @@ export async function confirmPayInstallment(params: {
   }
   if (!isValidISODate(params.date)) throw new Error('วันที่จ่ายไม่ถูกต้อง')
 
-  const existing = await db.installments.get(params.installmentId)
-  if (!existing || existing.deleted) {
-    throw new Error('ไม่พบรายการผ่อนนี้')
-  }
-  if (existing.paid_installments >= existing.total_installments) {
-    throw new Error('รายการนี้ผ่อนครบแล้ว')
-  }
-
   const now = new Date().toISOString()
   const paidMonth = params.date.slice(0, 7)
   const actual = roundMoney(params.actualAmount)
-  const nextPaid = Math.min(
-    existing.total_installments,
-    existing.paid_installments + 1,
-  )
+  if (actual <= 0) throw new Error('ยอดจ่ายจริงต้องไม่น้อยกว่า 0.01 บาท')
   const userId = getActiveUserId()
-
-  const spendRecord: AllocationSpendRecord = {
-    id: crypto.randomUUID(),
-    user_id: userId,
-    category_id: params.categoryId,
-    amount: actual,
-    date: params.date,
-    note:
-      params.note.trim() ||
-      `${existing.name} (งวด ${nextPaid}/${existing.total_installments})`,
-    source_type: 'installment',
-    source_id: existing.id,
-    updated_at: now,
-    deleted: false,
-  }
+  let spendRecord!: AllocationSpendRecord
 
   await db.transaction(
     'rw',
     [db.installments, db.allocation_spends, db.sync_queue],
     async () => {
+      const existing = await db.installments.get(params.installmentId)
+      if (!existing || existing.deleted) {
+        throw new Error('ไม่พบรายการผ่อนนี้')
+      }
+      const allPayments = await db.allocation_spends
+        .where('source_id')
+        .equals(existing.id)
+        .filter((spend) => spend.source_type === 'installment')
+        .toArray()
+      const paymentHistory = allPayments.filter((spend) => !spend.deleted)
+      const paidCount = Math.max(existing.paid_installments, paymentHistory.length)
+      if (paidCount >= existing.total_installments) {
+        throw new Error('รายการนี้ผ่อนครบแล้ว')
+      }
+      const existingMonthPayment = allPayments.find(
+        (spend) => spend.date.slice(0, 7) === paidMonth,
+      )
+      if (existingMonthPayment || existing.last_paid_month === paidMonth) {
+        throw new Error('รายการนี้บันทึกการจ่ายของเดือนนี้แล้ว')
+      }
+
+      const nextPaid = Math.min(
+        existing.total_installments,
+        paidCount + 1,
+      )
+      spendRecord = {
+        id: crypto.randomUUID(),
+        user_id: userId,
+        category_id: params.categoryId,
+        amount: actual,
+        date: params.date,
+        note: `${params.note.trim() || existing.name} (งวด ${nextPaid}/${existing.total_installments})`,
+        source_type: 'installment',
+        source_id: existing.id,
+        updated_at: now,
+        deleted: false,
+      }
+
       await db.installments.update(existing.id, {
         paid_installments: nextPaid,
         last_paid_month: paidMonth,

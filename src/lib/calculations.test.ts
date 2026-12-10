@@ -514,6 +514,28 @@ describe('Allocation spends, installments, and unified history', () => {
     })
   })
 
+  it('tracks the remaining balance for a six-month installment plan', () => {
+    const item: InstallmentRecord = {
+      ...baseMeta,
+      id: 'credit-tiktok',
+      name: 'Credit TikTok',
+      monthly_amount: 476,
+      total_installments: 6,
+      paid_installments: 2,
+      due_day: 5,
+      category_id: 'c-bill',
+      note: '',
+      last_paid_month: '2026-12',
+    }
+
+    expect(computeInstallmentStats(item)).toEqual({
+      remainingInstallments: 4,
+      remainingAmount: 1904,
+      isCompleted: false,
+      progressPercent: 33.3,
+    })
+  })
+
   it('builds searchable month-grouped unified history across income, expense, and allocation spends', () => {
     const txs: TransactionRecord[] = [
       { ...baseMeta, id: 't1', category_id: 'c-sal', type: 'income', amount: 15000, date: '2026-12-01', note: 'เงินเดือน ธ.ค.' },
