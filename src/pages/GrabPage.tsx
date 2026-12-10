@@ -234,9 +234,9 @@ export function GrabPage() {
         </button>
       </div>
 
-      <div className="rounded-2xl border border-[#ef6c00] bg-[#ef6c00] p-4 shadow-sm">
+      <div className="rounded-2xl border border-[#ff7043] bg-[#ff7043] p-4 shadow-sm">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs font-medium text-[#4B5563]">
+          <span className="text-xs font-medium text-[#3B241D]">
             รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
             {stats.totalTrips} เที่ยว)
           </span>
@@ -244,32 +244,32 @@ export function GrabPage() {
         <p className="mt-1 text-2xl font-bold text-[#1A1A1A]">
           {formatBaht(stats.totalNet)}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#4B5563]">
+        <p className="mt-0.5 text-[11px] text-[#3B241D]">
           รับรวม {formatBaht(stats.totalGross)} − ค่าใช้จ่าย{' '}
           {formatBaht(stats.totalCost)}
         </p>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#EED8CC] pt-3 text-xs">
-          <div className="rounded-xl bg-white/90 p-2.5">
-            <span className="text-[11px] text-[#4B5563]">สุทธิ / วัน</span>
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#FFD0BA] pt-3 text-xs">
+          <div className="rounded-xl bg-[#FFF3E9] p-2.5">
+            <span className="text-[11px] text-[#3B241D]">สุทธิ / วัน</span>
             <p className="mt-0.5 font-bold text-[#1A1A1A]">
               {formatBaht(stats.netPerDay)}
             </p>
           </div>
-          <div className="rounded-xl bg-white/90 p-2.5">
-            <span className="text-[11px] text-[#4B5563]">สุทธิ / ชั่วโมง</span>
+          <div className="rounded-xl bg-[#FFF3E9] p-2.5">
+            <span className="text-[11px] text-[#3B241D]">สุทธิ / ชั่วโมง</span>
             <p className="mt-0.5 font-bold text-[#1A1A1A]">
               {formatBaht(stats.netPerHour)}
             </p>
           </div>
-          <div className="rounded-xl bg-white/90 p-2.5">
-            <span className="text-[11px] text-[#4B5563]">สุทธิ / เที่ยว</span>
+          <div className="rounded-xl bg-[#FFF3E9] p-2.5">
+            <span className="text-[11px] text-[#3B241D]">สุทธิ / เที่ยว</span>
             <p className="mt-0.5 font-bold text-[#1A1A1A]">
               {formatBaht(stats.netPerTrip)}
             </p>
           </div>
-          <div className="rounded-xl bg-white/90 p-2.5">
-            <span className="text-[11px] text-[#4B5563]">
+          <div className="rounded-xl bg-[#FFF3E9] p-2.5">
+            <span className="text-[11px] text-[#3B241D]">
               ทิปเฉลี่ย / เที่ยว (ต่อกะ)
             </span>
             <p className="mt-0.5 font-bold text-[#1A1A1A]">
