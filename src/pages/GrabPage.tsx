@@ -234,7 +234,7 @@ export function GrabPage() {
         </button>
       </div>
 
-      <div className="rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-4 shadow-sm">
+      <div className="rounded-2xl border border-[#ef6c00] bg-[#ef6c00] p-4 shadow-sm">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-medium text-[#4B5563]">
             รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
