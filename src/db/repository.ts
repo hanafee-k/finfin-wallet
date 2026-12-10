@@ -804,6 +804,139 @@ export async function deleteFixedExpense(id: string): Promise<void> {
   await markChanged('fixed_expenses', id)
 }
 
+export async function convertFixedExpensesToInstallments(
+  fixedExpenseIds: readonly string[],
+  totalInstallments: number,
+): Promise<number> {
+  const ids = [...new Set(fixedExpenseIds)]
+  if (ids.length === 0) throw new Error('ไม่พบรายการรายจ่ายประจำที่ต้องการย้าย')
+  if (!Number.isInteger(totalInstallments) || totalInstallments < 1) {
+    throw new Error('จำนวนงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 งวดขึ้นไป')
+  }
+
+  const now = new Date().toISOString()
+  await db.transaction(
+    'rw',
+    [
+      db.fixed_expenses,
+      db.installments,
+      db.allocation_spends,
+      db.sync_queue,
+    ],
+    async () => {
+      const fixedExpenses: FixedExpenseRecord[] = []
+      for (const id of ids) {
+        const fixed = await db.fixed_expenses.get(id)
+        if (!fixed || fixed.deleted) {
+          throw new Error('พบรายการรายจ่ายประจำที่ไม่มีอยู่หรือถูกย้ายแล้ว')
+        }
+        fixedExpenses.push(fixed)
+      }
+
+      const migrations = []
+      for (const fixed of fixedExpenses) {
+        const payments = await db.allocation_spends
+          .where('source_id')
+          .equals(fixed.id)
+          .filter((spend) => spend.source_type === 'fixed_expense')
+          .toArray()
+        const activePayments = payments
+          .filter((spend) => !spend.deleted)
+          .sort(
+            (a, b) =>
+              a.date.localeCompare(b.date) ||
+              a.updated_at.localeCompare(b.updated_at) ||
+              a.id.localeCompare(b.id),
+          )
+        const paidCount = Math.max(
+          activePayments.length,
+          fixed.last_paid_month && activePayments.length === 0 ? 1 : 0,
+        )
+        if (paidCount > totalInstallments) {
+          throw new Error(
+            `"${fixed.name}" มีประวัติจ่าย ${paidCount} ครั้ง มากกว่าจำนวนงวด ${totalInstallments} งวด`,
+          )
+        }
+
+        const installmentId = crypto.randomUUID()
+        const installment: InstallmentRecord = {
+          id: installmentId,
+          user_id: fixed.user_id,
+          name: fixed.name,
+          monthly_amount: fixed.amount,
+          total_installments: totalInstallments,
+          paid_installments: paidCount,
+          due_day: fixed.due_day,
+          category_id: fixed.category_id,
+          note: fixed.note,
+          last_paid_month:
+            activePayments.at(-1)?.date.slice(0, 7) ?? fixed.last_paid_month,
+          updated_at: now,
+          deleted: false,
+        }
+        const paymentUpdates = payments.map((payment) => {
+          const paidIndex = activePayments.findIndex(
+            (active) => active.id === payment.id,
+          )
+          const noteBase =
+            payment.note.replace(/\s+\(งวด \d+\/\d+\)$/, '').trim() ||
+            fixed.name
+          return {
+            ...payment,
+            source_type: 'installment' as const,
+            source_id: installmentId,
+            ...(paidIndex >= 0
+              ? {
+                  note: `${noteBase} (งวด ${paidIndex + 1}/${totalInstallments})`,
+                }
+              : {}),
+            updated_at: now,
+          }
+        })
+        migrations.push({ fixed, installment, paymentUpdates })
+      }
+
+      const queueItems = []
+      for (const { fixed, installment, paymentUpdates } of migrations) {
+        await db.fixed_expenses.update(fixed.id, {
+          deleted: true,
+          updated_at: now,
+        })
+        await db.installments.add(installment)
+        if (paymentUpdates.length > 0) {
+          await db.allocation_spends.bulkPut(paymentUpdates)
+        }
+        queueItems.push(
+          {
+            key: `fixed_expenses:${fixed.id}`,
+            table_name: 'fixed_expenses' as const,
+            record_id: fixed.id,
+            queued_at: now,
+          },
+          {
+            key: `installments:${installment.id}`,
+            table_name: 'installments' as const,
+            record_id: installment.id,
+            queued_at: now,
+          },
+          ...paymentUpdates.map((payment) => ({
+            key: `allocation_spends:${payment.id}`,
+            table_name: 'allocation_spends' as const,
+            record_id: payment.id,
+            queued_at: now,
+          })),
+        )
+      }
+      await db.sync_queue.bulkPut(queueItems)
+    },
+  )
+
+  const { isOnline, setSyncStatus } = useAppStore.getState()
+  setSyncStatus(isOnline ? 'pending' : 'offline')
+  requestBackgroundSync()
+  return ids.length
+}
+
 export async function confirmPayFixedExpense(params: {
   fixedExpenseId: string
   actualAmount: number

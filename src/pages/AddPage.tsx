@@ -35,6 +35,7 @@ import {
   addTransaction,
   confirmPayFixedExpense,
   confirmPayInstallment,
+  convertFixedExpensesToInstallments,
   deleteAllocationSpend,
   deleteFixedExpense,
   deleteGrabShift,
@@ -147,6 +148,7 @@ export function AddPage() {
   const [editingFixedId, setEditingFixedId] = useState<string | null>(null)
   const [fixedError, setFixedError] = useState<string | null>(null)
   const [fixedFeedback, setFixedFeedback] = useState<string | null>(null)
+  const [convertingCreditTikTok, setConvertingCreditTikTok] = useState(false)
 
   // Installments state
   const [instName, setInstName] = useState('')
@@ -355,6 +357,14 @@ export function AddPage() {
     ? Math.round(((fixedExpenses.length - unpaidFixedCount) / fixedExpenses.length) * 100)
     : 0
 
+  const creditTikTokFixedExpenses = useMemo(
+    () =>
+      fixedExpenses.filter(
+        (item) => item.name.trim().toLocaleLowerCase() === 'credit tiktok',
+      ),
+    [fixedExpenses],
+  )
+
   function resetForm() {
     setAmount('')
     setNote('')
@@ -511,6 +521,35 @@ export function AddPage() {
       setFixedFormOpen(false)
     } catch (err) {
       setFixedError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ')
+    }
+  }
+
+  async function handleConvertCreditTikTok() {
+    if (convertingCreditTikTok) return
+    const items = creditTikTokFixedExpenses
+    if (items.length === 0) return
+    if (
+      !window.confirm(
+        `ย้าย Credit TikTok ${items.length} รายการ เป็นผ่อนชำระรายการละ 6 งวด โดยเก็บประวัติการจ่ายเดิมไว้ใช่ไหม?`,
+      )
+    ) {
+      return
+    }
+
+    setFixedError(null)
+    setFixedFeedback(null)
+    setConvertingCreditTikTok(true)
+    try {
+      const count = await convertFixedExpensesToInstallments(
+        items.map((item) => item.id),
+        6,
+      )
+      setInstFeedback(`ย้าย Credit TikTok ${count} รายการเป็นผ่อน 6 งวดแล้ว`)
+      setTab('installments')
+    } catch (err) {
+      setFixedError(err instanceof Error ? err.message : 'ย้ายรายการไม่สำเร็จ')
+    } finally {
+      setConvertingCreditTikTok(false)
     }
   }
 
@@ -1264,6 +1303,28 @@ export function AddPage() {
                 รายการรายจ่ายประจำเดือน {formatThaiMonth(currentMonth)} (
                 {sortedFixedExpenses.length})
               </h3>
+
+              {creditTikTokFixedExpenses.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-[#EED8CC] bg-[#FBF1EC] p-3">
+                  <p className="text-xs text-[#4B5563]">
+                    พบ Credit TikTok {creditTikTokFixedExpenses.length} รายการ
+                    ที่กำหนดให้เป็นผ่อนชำระ 6 งวดได้
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleConvertCreditTikTok()}
+                    disabled={convertingCreditTikTok}
+                    className="w-full rounded-xl bg-[#C15F37] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
+                  >
+                    {convertingCreditTikTok
+                      ? 'กำลังย้ายรายการ...'
+                      : 'ย้าย Credit TikTok เป็นผ่อน 6 งวด'}
+                  </button>
+                  {fixedError && (
+                    <p className="text-xs font-medium text-rose-600">{fixedError}</p>
+                  )}
+                </div>
+              )}
 
               {sortedFixedExpenses.length === 0 ? (
                 <p className="py-6 text-center text-xs text-[#9CA3AF]">
