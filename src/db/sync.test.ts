@@ -71,6 +71,12 @@ describe('sync helpers', () => {
 
   it('detects missing Supabase relations', () => {
     expect(isMissingRelationError({ code: 'PGRST205' })).toBe(true)
+    expect(isMissingRelationError({ code: '42P01' })).toBe(true)
+    expect(
+      isMissingRelationError({
+        message: "Could not find the table 'public.fixed_expenses' in the schema cache",
+      }),
+    ).toBe(true)
     expect(isMissingRelationError({ code: '42501' })).toBe(false)
   })
 })

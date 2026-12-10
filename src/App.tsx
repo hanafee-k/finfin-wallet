@@ -32,6 +32,16 @@ export function App() {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         void checkAndFireEveningReminder()
+        const state = useAppStore.getState()
+        if (state.user && state.isOnline) {
+          const lastMs = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : 0
+          if (
+            state.syncStatus !== 'synced' ||
+            Date.now() - lastMs > 15_000
+          ) {
+            void syncWithSupabase(state.user.id)
+          }
+        }
       }
     }
     document.addEventListener('visibilitychange', handleVisibility)

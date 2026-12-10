@@ -20,6 +20,12 @@ import { useAppStore } from '../store/useAppStore'
 
 const LAST_SYNC_STORAGE_PREFIX = 'finfin_last_sync_'
 const SYNC_PAGE_SIZE = 1000
+const SYNC_UPSERT_BATCH_SIZE = 500
+const OPTIONAL_EXTENDED_TABLES = new Set<SyncTableName>([
+  'allocation_spends',
+  'fixed_expenses',
+  'installments',
+])
 
 export function formatSyncError(error: unknown, context?: string): string {
   if (error && typeof error === 'object') {
@@ -441,6 +447,39 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       const queueItems = await db.sync_queue.toArray()
       const idsFor = (table: SyncTableName) =>
         queueItems.filter((q) => q.table_name === table).map((q) => q.record_id)
+      const keysFor = (table: SyncTableName) =>
+        queueItems.filter((q) => q.table_name === table).map((q) => q.key)
+
+      const succeededQueueKeys: string[] = []
+      const missingTables = new Set<SyncTableName>()
+
+      const upsertInBatches = async (
+        tableName: SyncTableName,
+        payload: Record<string, unknown>[],
+      ): Promise<boolean> => {
+        for (let i = 0; i < payload.length; i += SYNC_UPSERT_BATCH_SIZE) {
+          const chunk = payload.slice(i, i + SYNC_UPSERT_BATCH_SIZE)
+          const { error } = await supabase!
+            .from(tableName)
+            .upsert(chunk, { onConflict: 'id' })
+          if (error) {
+            if (
+              OPTIONAL_EXTENDED_TABLES.has(tableName) &&
+              isMissingRelationError(error)
+            ) {
+              missingTables.add(tableName)
+              return false
+            }
+            if (isMissingRelationError(error)) {
+              throw new Error(
+                `ตาราง ${tableName} ยังไม่ได้สร้างใน Supabase กรุณารัน supabase/schema.sql ใน SQL Editor แล้วกด Reload schema cache`,
+              )
+            }
+            throw new Error(formatSyncError(error, `อัปโหลดตาราง ${tableName}`))
+          }
+        }
+        return true
+      }
 
       const catIds = idsFor('categories')
       const accIds = idsFor('accounts')
@@ -457,14 +496,14 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.categories.bulkGet(catIds)).filter(
           (r): r is CategoryRecord => Boolean(r),
         )
-        if (rows.length > 0) {
-          const { error } = await supabase
-            .from('categories')
-            .upsert(
-              rows.map((r) => ({ ...r, user_id: userId })),
-              { onConflict: 'id' },
-            )
-          if (error) throw error
+        if (
+          rows.length === 0 ||
+          (await upsertInBatches(
+            'categories',
+            rows.map((r) => ({ ...r, user_id: userId })),
+          ))
+        ) {
+          succeededQueueKeys.push(...keysFor('categories'))
         }
       }
 
@@ -472,16 +511,18 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.accounts.bulkGet(accIds)).filter(
           (r): r is AccountRecord => Boolean(r),
         )
-        if (rows.length > 0) {
-          const { error } = await supabase.from('accounts').upsert(
+        if (
+          rows.length === 0 ||
+          (await upsertInBatches(
+            'accounts',
             rows.map((r) => ({
               ...r,
               user_id: userId,
               initial_balance: roundMoney(r.initial_balance),
             })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          ))
+        ) {
+          succeededQueueKeys.push(...keysFor('accounts'))
         }
       }
 
@@ -489,7 +530,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.transactions.bulkGet(txIds)).filter(
           (r): r is TransactionRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('transactions'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
@@ -500,16 +543,19 @@ export async function syncWithSupabase(userId: string): Promise<void> {
               .filter((id): id is string => Boolean(id)),
             userId,
           )
-          const { error } = await supabase.from('transactions').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              account_id: r.account_id ?? null,
-              amount: roundMoney(r.amount),
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          if (
+            await upsertInBatches(
+              'transactions',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                account_id: r.account_id ?? null,
+                amount: roundMoney(r.amount),
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('transactions'))
+          }
         }
       }
 
@@ -517,20 +563,25 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.budgets.bulkGet(budgetIds)).filter(
           (r): r is BudgetRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('budgets'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
           )
-          const { error } = await supabase.from('budgets').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              limit_amount: roundMoney(r.limit_amount),
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          if (
+            await upsertInBatches(
+              'budgets',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                limit_amount: roundMoney(r.limit_amount),
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('budgets'))
+          }
         }
       }
 
@@ -538,21 +589,26 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.recurring.bulkGet(recurringIds)).filter(
           (r): r is RecurringRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('recurring'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
           )
-          const { error } = await supabase.from('recurring').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              amount: roundMoney(r.amount),
-              day_of_month: Math.round(r.day_of_month),
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          if (
+            await upsertInBatches(
+              'recurring',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                amount: roundMoney(r.amount),
+                day_of_month: Math.round(r.day_of_month),
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('recurring'))
+          }
         }
       }
 
@@ -560,26 +616,24 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.allocation_spends.bulkGet(spendIds)).filter(
           (r): r is AllocationSpendRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('allocation_spends'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
           )
-          const { error } = await supabase.from('allocation_spends').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              amount: roundMoney(r.amount),
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) {
-            if (isMissingRelationError(error)) {
-              throw new Error(
-                'ตาราง allocation_spends ยังไม่ได้สร้างใน Supabase กรุณารัน supabase/schema.sql ใน SQL Editor แล้วกด Reload schema cache',
-              )
-            }
-            throw error
+          if (
+            await upsertInBatches(
+              'allocation_spends',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                amount: roundMoney(r.amount),
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('allocation_spends'))
           }
         }
       }
@@ -588,25 +642,30 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.fixed_expenses.bulkGet(fixedIds)).filter(
           (r): r is FixedExpenseRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('fixed_expenses'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
           )
-          const { error } = await supabase.from('fixed_expenses').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              amount: roundMoney(r.amount),
-              due_day: Math.round(r.due_day),
-              last_paid_amount:
-                r.last_paid_amount !== null
-                  ? roundMoney(r.last_paid_amount)
-                  : null,
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          if (
+            await upsertInBatches(
+              'fixed_expenses',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                amount: roundMoney(r.amount),
+                due_day: Math.round(r.due_day),
+                last_paid_amount:
+                  r.last_paid_amount !== null
+                    ? roundMoney(r.last_paid_amount)
+                    : null,
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('fixed_expenses'))
+          }
         }
       }
 
@@ -614,23 +673,28 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.installments.bulkGet(installmentIds)).filter(
           (r): r is InstallmentRecord => Boolean(r),
         )
-        if (rows.length > 0) {
+        if (rows.length === 0) {
+          succeededQueueKeys.push(...keysFor('installments'))
+        } else {
           await ensureRemoteParentCategories(
             rows.map((r) => r.category_id),
             userId,
           )
-          const { error } = await supabase.from('installments').upsert(
-            rows.map((r) => ({
-              ...r,
-              user_id: userId,
-              monthly_amount: roundMoney(r.monthly_amount),
-              total_installments: Math.round(r.total_installments),
-              paid_installments: Math.round(r.paid_installments),
-              due_day: Math.round(r.due_day),
-            })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          if (
+            await upsertInBatches(
+              'installments',
+              rows.map((r) => ({
+                ...r,
+                user_id: userId,
+                monthly_amount: roundMoney(r.monthly_amount),
+                total_installments: Math.round(r.total_installments),
+                paid_installments: Math.round(r.paid_installments),
+                due_day: Math.round(r.due_day),
+              })),
+            )
+          ) {
+            succeededQueueKeys.push(...keysFor('installments'))
+          }
         }
       }
 
@@ -638,8 +702,10 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.grab_shifts.bulkGet(shiftIds)).filter(
           (r): r is GrabShiftRecord => Boolean(r),
         )
-        if (rows.length > 0) {
-          const { error } = await supabase.from('grab_shifts').upsert(
+        if (
+          rows.length === 0 ||
+          (await upsertInBatches(
+            'grab_shifts',
             rows.map((r) => ({
               ...r,
               user_id: userId,
@@ -651,9 +717,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
               fuel_cost: roundMoney(r.fuel_cost),
               other_cost: roundMoney(r.other_cost),
             })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          ))
+        ) {
+          succeededQueueKeys.push(...keysFor('grab_shifts'))
         }
       }
 
@@ -661,8 +727,10 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         const rows = (await db.goals.bulkGet(goalIds)).filter(
           (r): r is GoalRecord => Boolean(r),
         )
-        if (rows.length > 0) {
-          const { error } = await supabase.from('goals').upsert(
+        if (
+          rows.length === 0 ||
+          (await upsertInBatches(
+            'goals',
             rows.map((r) => ({
               ...r,
               user_id: userId,
@@ -670,9 +738,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
               saved_amount: roundMoney(r.saved_amount),
               deadline: r.deadline ?? null,
             })),
-            { onConflict: 'id' },
-          )
-          if (error) throw error
+          ))
+        ) {
+          succeededQueueKeys.push(...keysFor('goals'))
         }
       }
 
@@ -690,6 +758,10 @@ export async function syncWithSupabase(userId: string): Promise<void> {
             .range(from, to)
           if (error) {
             if (isMissingRelationError(error)) {
+              if (OPTIONAL_EXTENDED_TABLES.has(tableName)) {
+                missingTables.add(tableName)
+                return []
+              }
               throw new Error(
                 `ตาราง ${tableName} ยังไม่ได้สร้างใน Supabase กรุณารัน supabase/schema.sql ใน SQL Editor แล้วกด Reload schema cache`,
               )
@@ -832,9 +904,9 @@ export async function syncWithSupabase(userId: string): Promise<void> {
         },
       )
 
-      // Queue entries are removed only after push and merge complete.
-      if (queueItems.length > 0) {
-        await db.sync_queue.bulkDelete(queueItems.map((q) => q.key))
+      // Queue entries are removed for all tables that completed sync.
+      if (succeededQueueKeys.length > 0) {
+        await db.sync_queue.bulkDelete(succeededQueueKeys)
       }
 
       const seeded = await ensureDefaultCategories(userId, true)
@@ -845,7 +917,18 @@ export async function syncWithSupabase(userId: string): Promise<void> {
       const syncedNow = new Date().toISOString()
       setLastSyncTimestamp(userId, syncedNow)
       useAppStore.getState().setLastSyncedAt(syncedNow)
-      useAppStore.getState().setSyncStatus('synced')
+
+      if (missingTables.size > 0) {
+        const list = Array.from(missingTables).join(', ')
+        useAppStore
+          .getState()
+          .setSyncStatus(
+            'error',
+            `ซิงค์ข้อมูลหลักแล้ว แต่ตารางเสริม (${list}) ยังไม่มีใน Supabase กรุณารัน supabase/sync_tables_migration.sql ใน SQL Editor`,
+          )
+      } else {
+        useAppStore.getState().setSyncStatus('synced')
+      }
     } catch (err) {
       const message = formatSyncError(err)
       useAppStore.getState().setSyncStatus('error', message)
@@ -896,5 +979,10 @@ export async function clearLocalDatabase(): Promise<void> {
 export function isMissingRelationError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const record = error as Record<string, unknown>
-  return record.code === 'PGRST205'
+  if (record.code === 'PGRST205' || record.code === '42P01') return true
+  const msg = typeof record.message === 'string' ? record.message.toLowerCase() : ''
+  return (
+    msg.includes('could not find the table') ||
+    (msg.includes('relation') && msg.includes('does not exist'))
+  )
 }
