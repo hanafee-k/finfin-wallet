@@ -236,15 +236,15 @@ export function GrabPage() {
 
       <div className="rounded-2xl border border-[#ff7043] bg-[#ff7043] p-4 shadow-sm">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs font-medium text-[#3B241D]">
+          <span className="text-xs font-medium text-white">
             รายได้สุทธิ Grab เดือนนี้ ({stats.activeDays} วัน ·{' '}
             {stats.totalTrips} เที่ยว)
           </span>
         </div>
-        <p className="mt-1 text-2xl font-bold text-[#1A1A1A]">
+        <p className="mt-1 text-2xl font-bold text-white">
           {formatBaht(stats.totalNet)}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#3B241D]">
+        <p className="mt-0.5 text-[11px] text-white">
           รับรวม {formatBaht(stats.totalGross)} − ค่าใช้จ่าย{' '}
           {formatBaht(stats.totalCost)}
         </p>
