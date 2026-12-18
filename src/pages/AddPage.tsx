@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   History,
   Pencil,
@@ -51,7 +53,9 @@ import {
   buildUnifiedHistory,
   computeBudgetStatuses,
   computeInstallmentStats,
+  computeMonthlyObligations,
   computeMonthlySummary,
+  type MonthlyObligationItem,
   type UnifiedHistoryItem,
 } from '../lib/calculations'
 import {
@@ -61,6 +65,7 @@ import {
   formatThaiMonth,
   getCurrentMonthBangkok,
   getTodayBangkokISO,
+  shiftYearMonth,
 } from '../lib/format'
 
 type PaymentModalState =
@@ -113,6 +118,7 @@ function InstallmentPaymentHistory({
 export function AddPage() {
   const navigate = useNavigate()
   const currentMonth = getCurrentMonthBangkok()
+  const [fixedMonth, setFixedMonth] = useState(() => getCurrentMonthBangkok())
 
   const [tab, setTab] = useState<'entry' | 'fixed' | 'installments'>('entry')
 
@@ -290,20 +296,18 @@ export function AddPage() {
     ],
   )
 
-  const sortedFixedExpenses = useMemo(() => {
-    return [...fixedExpenses].sort((a, b) => {
-      const aPaid = a.last_paid_month === currentMonth ? 1 : 0
-      const bPaid = b.last_paid_month === currentMonth ? 1 : 0
-      if (aPaid !== bPaid) return aPaid - bPaid
-      return a.due_day - b.due_day
-    })
-  }, [fixedExpenses, currentMonth])
-
-  const unpaidFixedCount = useMemo(
+  const monthlyObligations = useMemo(
     () =>
-      fixedExpenses.filter((f) => f.last_paid_month !== currentMonth).length,
-    [fixedExpenses, currentMonth],
+      computeMonthlyObligations(
+        fixedMonth,
+        fixedExpenses,
+        installments,
+        allocationSpends,
+      ),
+    [fixedMonth, fixedExpenses, installments, allocationSpends],
   )
+
+  const unpaidObligationCount = monthlyObligations.unpaidCount
 
   const installmentPaymentHistory = useMemo(() => {
     const history = new Map<string, AllocationSpendRecord[]>()
@@ -340,22 +344,6 @@ export function AddPage() {
       ),
     [installments, installmentPaymentHistory],
   )
-
-  const fixedMonthlyTotal = useMemo(
-    () => fixedExpenses.reduce((sum, item) => sum + item.amount, 0),
-    [fixedExpenses],
-  )
-
-  const paidFixedTotal = useMemo(
-    () => fixedExpenses
-      .filter((item) => item.last_paid_month === currentMonth)
-      .reduce((sum, item) => sum + (item.last_paid_amount ?? item.amount), 0),
-    [fixedExpenses, currentMonth],
-  )
-
-  const fixedProgressPercent = fixedExpenses.length > 0
-    ? Math.round(((fixedExpenses.length - unpaidFixedCount) / fixedExpenses.length) * 100)
-    : 0
 
   const creditTikTokFixedExpenses = useMemo(
     () =>
@@ -625,7 +613,7 @@ export function AddPage() {
         note: payload.note,
       })
       setFixedFeedback(
-        `จ่าย "${paymentModal.item.name}" ยอดจริง ${formatBaht(payload.actualAmount)} และหักจากกระเป๋าแล้ว`,
+        `จ่าย "${paymentModal.item.name}" ยอดจริง ${formatBaht(payload.actualAmount)} และบันทึกประวัติรายจ่ายแล้ว (ไม่หักจากรายรับ)`,
       )
     } else {
       await confirmPayInstallment({
@@ -635,19 +623,159 @@ export function AddPage() {
         categoryId: payload.categoryId,
         note: payload.note,
       })
-      setInstFeedback(
-        `จ่ายงวด "${paymentModal.item.name}" ยอด ${formatBaht(payload.actualAmount)} และหักจากกระเป๋าแล้ว`,
-      )
+      const successMsg = `จ่ายงวด "${paymentModal.item.name}" ยอด ${formatBaht(payload.actualAmount)} และบันทึกประวัติรายจ่ายแล้ว (ไม่หักจากรายรับ)`
+      setInstFeedback(successMsg)
+      setFixedFeedback(successMsg)
     }
   }
 
   const [fixedFormOpen, setFixedFormOpen] = useState(false)
 
+  function openObligationPayment(item: MonthlyObligationItem) {
+    if (item.kind === 'fixed' && item.fixedExpense) {
+      setPaymentModal({ kind: 'fixed', item: item.fixedExpense })
+    } else if (item.kind === 'installment' && item.installment) {
+      setPaymentModal({ kind: 'installment', item: item.installment })
+    }
+  }
+
+  function renderObligationRow(item: MonthlyObligationItem) {
+    const cat = categoryMap.get(item.categoryId)
+    const isInstallment = item.kind === 'installment'
+    const termLabel =
+      isInstallment && item.paidInstallments !== undefined && item.totalInstallments !== undefined
+        ? item.isPaid
+          ? `งวด ${item.paidInstallments}/${item.totalInstallments}`
+          : `งวดถัดไป ${Math.min(item.totalInstallments, item.paidInstallments + 1)}/${item.totalInstallments}`
+        : null
+
+    return (
+      <li
+        key={`${item.kind}:${item.id}`}
+        className={cn(
+          'group flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-[0_3px_14px_rgba(15,23,42,0.05)]',
+          item.isPaid
+            ? 'border-emerald-100 bg-emerald-50/30'
+            : 'border-[#EEF0F3] bg-white',
+        )}
+      >
+        <div
+          className={cn(
+            'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+            isInstallment
+              ? 'bg-[#FBF1EC] text-[#C15F37]'
+              : 'bg-[#EEF5FF] text-[#4F80C8]',
+          )}
+        >
+          {isInstallment ? (
+            <CreditCard className="h-5 w-5" />
+          ) : (
+            <ReceiptText className="h-5 w-5" />
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="truncate text-sm font-bold text-[#1A1A1A]">
+              {item.name}
+            </p>
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                isInstallment
+                  ? 'bg-[#FBF1EC] text-[#A84D2C]'
+                  : 'bg-[#EEF5FF] text-[#3B6CB7]',
+              )}
+            >
+              {isInstallment ? `ผ่อนชำระ${termLabel ? ` · ${termLabel}` : ''}` : 'รายจ่ายประจำ'}
+            </span>
+            {item.isPaid && (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            )}
+          </div>
+          <p className="mt-0.5 text-[11px] text-[#6B7280]">
+            {formatBaht(item.scheduledAmount)} / เดือน · จ่ายทุกวันที่ {item.dueDay}
+          </p>
+          {item.isPaid ? (
+            <p className="mt-1 text-[10px] font-semibold text-emerald-600">
+              จ่ายแล้ว {formatBaht(item.paidAmount)}
+              {isInstallment && (item.remainingInstallments ?? 0) > 0
+                ? ` · เหลือ ${item.remainingInstallments} งวด`
+                : isInstallment
+                  ? ' · ผ่อนครบแล้ว'
+                  : ''}
+            </p>
+          ) : (
+            <p className="mt-1 text-[10px] font-semibold text-[#C15F37]">
+              หมวด {cat?.name ?? 'ไม่ระบุ'}
+              {isInstallment && item.remainingInstallments !== undefined
+                ? ` · เหลือ ${item.remainingInstallments} งวด`
+                : ''}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {!item.isPaid && (
+            <button
+              type="button"
+              onClick={() => openObligationPayment(item)}
+              className="rounded-xl bg-[#F06C3D] px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#D85A2F]"
+            >
+              จ่ายแล้ว
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (item.kind === 'fixed' && item.fixedExpense) {
+                const fixed = item.fixedExpense
+                setEditingFixedId(fixed.id)
+                setFixedPreset(fixed.preset_type)
+                setFixedName(fixed.name)
+                setFixedAmount(String(fixed.amount))
+                setFixedDueDay(String(fixed.due_day))
+                setFixedCategoryId(fixed.category_id)
+                setFixedNote(fixed.note)
+                setFixedFormOpen(true)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              } else if (item.kind === 'installment' && item.installment) {
+                beginEditInstallment(item.installment)
+                setTab('installments')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }
+            }}
+            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-[#FFF4EE] hover:text-[#C15F37]"
+            aria-label={isInstallment ? 'แก้ไขรายการผ่อน' : 'แก้ไขรายจ่ายประจำ'}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (item.kind === 'fixed') {
+                if (window.confirm('ต้องการลบรายจ่ายประจำนี้ใช่ไหม?')) {
+                  void deleteFixedExpense(item.id)
+                }
+              } else if (window.confirm('ต้องการลบรายการผ่อนนี้ใช่ไหม?')) {
+                void deleteInstallment(item.id)
+              }
+            }}
+            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-rose-50 hover:text-rose-600"
+            aria-label={isInstallment ? 'ลบรายการผ่อน' : 'ลบรายจ่ายประจำ'}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </li>
+    )
+  }
+
   return (
     <section className="space-y-4">
       <div className="rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-4 shadow-sm">
         <div className="flex items-center justify-between text-xs text-[#4B5563]">
-          <span>เงินเหลือเดือน {formatThaiMonth(currentMonth)}</span>
+          <span>สรุปเดือน {formatThaiMonth(currentMonth)} (แยกบัญชีรายรับ-รายจ่าย)</span>
           <Link
             to="/summary"
             className="font-semibold text-[#C15F37] hover:underline"
@@ -655,19 +783,16 @@ export function AddPage() {
             ดูสรุป
           </Link>
         </div>
-        <p className="mt-1 text-2xl font-bold text-[#1A1A1A]">
-          {formatBaht(monthSummary.balance)}
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#EED8CC] pt-2.5 text-xs">
-          <div>
-            <span className="text-[#4B5563]">รายรับรวม (รวม Grab)</span>
-            <p className="font-semibold text-emerald-600">
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl bg-white/80 p-3">
+            <span className="text-[11px] text-[#4B5563]">รายรับรวม (รวม Grab)</span>
+            <p className="mt-0.5 text-lg font-bold text-emerald-600">
               {formatBaht(monthSummary.totalIncome)}
             </p>
           </div>
-          <div>
-            <span className="text-[#4B5563]">รายจ่ายรวม (รวมหักกระเป๋า)</span>
-            <p className="font-semibold text-rose-600">
+          <div className="rounded-xl bg-white/80 p-3">
+            <span className="text-[11px] text-[#4B5563]">รายจ่ายรวม (แยกจากรายรับ)</span>
+            <p className="mt-0.5 text-lg font-bold text-rose-600">
               {formatBaht(monthSummary.totalExpense)}
             </p>
           </div>
@@ -723,9 +848,9 @@ export function AddPage() {
           )}
         >
           <span>รายจ่ายประจำ</span>
-          {unpaidFixedCount > 0 && (
+          {unpaidObligationCount > 0 && (
             <span className="rounded-full bg-[#FBF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#C15F37]">
-              {unpaidFixedCount}
+              {unpaidObligationCount}
             </span>
           )}
         </button>
@@ -1093,28 +1218,51 @@ export function AddPage() {
         <>
           <div className="overflow-hidden rounded-[26px] bg-[#171a1d] text-white shadow-lg">
             <div className="px-5 pb-4 pt-5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-                <CalendarDays className="h-4 w-4" />
-                รายจ่ายประจำ · {formatThaiMonth(currentMonth)}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+                  <CalendarDays className="h-4 w-4" />
+                  <span>รายจ่ายประจำ · {formatThaiMonth(fixedMonth)}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFixedMonth((m) => shiftYearMonth(m, -1))}
+                    className="rounded-lg p-1 text-[#AAB2BD] hover:bg-white/10 hover:text-white"
+                    aria-label="เดือนก่อนหน้า"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFixedMonth((m) => shiftYearMonth(m, 1))}
+                    className="rounded-lg p-1 text-[#AAB2BD] hover:bg-white/10 hover:text-white"
+                    aria-label="เดือนถัดไป"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
+              <p className="mt-1 text-[10px] text-[#9CA3AF]">
+                รวมรายจ่ายประจำและรายการผ่อนชำระที่ยังไม่ครบงวด (แยกจากรายรับ)
+              </p>
 
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div>
                   <p className="text-[10px] text-[#AAB2BD]">ยอดรวมต้องจ่าย</p>
                   <p className="mt-1 text-lg font-bold text-white">
-                    {formatBaht(fixedMonthlyTotal)}
+                    {formatBaht(monthlyObligations.totalScheduled)}
                   </p>
                 </div>
                 <div className="border-x border-white/10">
                   <p className="text-[10px] text-[#AAB2BD]">จ่ายแล้ว</p>
                   <p className="mt-1 text-lg font-bold text-emerald-400">
-                    {formatBaht(paidFixedTotal)}
+                    {formatBaht(monthlyObligations.totalPaid)}
                   </p>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#AAB2BD]">เหลือต้องจ่าย</p>
                   <p className="mt-1 text-lg font-bold text-amber-400">
-                    {formatBaht(Math.max(0, fixedMonthlyTotal - paidFixedTotal))}
+                    {formatBaht(monthlyObligations.totalRemaining)}
                   </p>
                 </div>
               </div>
@@ -1122,15 +1270,15 @@ export function AddPage() {
               <div className="mt-4">
                 <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#AAB2BD]">
                   <span>
-                    {fixedExpenses.length - unpaidFixedCount}/{fixedExpenses.length}{' '}
+                    {monthlyObligations.paidCount}/{monthlyObligations.totalCount}{' '}
                     รายการ
                   </span>
-                  <span>{fixedProgressPercent}% เสร็จสิ้น</span>
+                  <span>{monthlyObligations.progressPercent}% เสร็จสิ้น</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all"
-                    style={{ width: `${fixedProgressPercent}%` }}
+                    style={{ width: `${monthlyObligations.progressPercent}%` }}
                   />
                 </div>
               </div>
@@ -1298,11 +1446,24 @@ export function AddPage() {
             </form>
           )}
 
-            <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
-              <h3 className="text-sm font-semibold text-[#1A1A1A]">
-                รายการรายจ่ายประจำเดือน {formatThaiMonth(currentMonth)} (
-                {sortedFixedExpenses.length})
-              </h3>
+            <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#1A1A1A]">
+                  รายการต้องจ่ายเดือน {formatThaiMonth(fixedMonth)} (
+                  {monthlyObligations.totalCount})
+                </h3>
+                {fixedFeedback && (
+                  <span className="text-[10px] font-medium text-emerald-700">
+                    อัปเดตแล้ว
+                  </span>
+                )}
+              </div>
+
+              {fixedFeedback && (
+                <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                  {fixedFeedback}
+                </p>
+              )}
 
               {creditTikTokFixedExpenses.length > 0 && (
                 <div className="space-y-2 rounded-xl border border-[#EED8CC] bg-[#FBF1EC] p-3">
@@ -1326,94 +1487,51 @@ export function AddPage() {
                 </div>
               )}
 
-              {sortedFixedExpenses.length === 0 ? (
+              {monthlyObligations.totalCount === 0 ? (
                 <p className="py-6 text-center text-xs text-[#9CA3AF]">
-                  ยังไม่มีรายจ่ายประจำ เช่น ค่าหอ ค่าน้ำ ค่าไฟ ค่าเน็ต PayLater
+                  ยังไม่มีรายจ่ายประจำหรือรายการผ่อนชำระ เช่น ค่าหอ ค่าน้ำ ค่าไฟ ค่าเน็ต
                 </p>
               ) : (
-                <ul className="divide-y divide-[#E5E7EB]">
-                  {sortedFixedExpenses.map((item) => {
-                    const cat = categoryMap.get(item.category_id)
-                    const isPaid = item.last_paid_month === currentMonth
-                    return (
-                      <li
-                        key={item.id}
-                        className="group flex items-center gap-3 rounded-2xl border border-[#EEF0F3] bg-white px-3 py-3 shadow-[0_3px_14px_rgba(15,23,42,0.06)]"
-                      >
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#4F80C8]">
-                          <ReceiptText className="h-5 w-5" />
-                        </div>
+                <>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-[#C15F37]">
+                        ยังไม่จ่าย ({monthlyObligations.unpaidItems.length})
+                      </h4>
+                      <span className="text-[11px] font-semibold text-[#4B5563]">
+                        รวม {formatBaht(monthlyObligations.totalRemaining)}
+                      </span>
+                    </div>
+                    {monthlyObligations.unpaidItems.length === 0 ? (
+                      <p className="rounded-xl bg-emerald-50/70 py-3 text-center text-xs font-medium text-emerald-700">
+                        จ่ายครบทุกรายการแล้ว 🎉
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {monthlyObligations.unpaidItems.map(renderObligationRow)}
+                      </ul>
+                    )}
+                  </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <p className="truncate text-sm font-bold text-[#1A1A1A]">
-                              {item.name}
-                            </p>
-                            {isPaid && (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                            {formatBaht(item.amount)} / เดือน · จ่ายทุกวันที่ {item.due_day}
-                          </p>
-                          {isPaid ? (
-                            <p className="mt-1 text-[10px] font-semibold text-emerald-600">
-                              จ่ายแล้ว {formatBaht(item.last_paid_amount ?? item.amount)}
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-[10px] font-semibold text-[#C15F37]">
-                              หมวด {cat?.name ?? 'ไม่ระบุ'}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          {!isPaid && (
-                            <button
-                              type="button"
-                              onClick={() => setPaymentModal({ kind: 'fixed', item })}
-                              className="rounded-xl bg-[#F06C3D] px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#D85A2F]"
-                            >
-                              จ่ายเงิน
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingFixedId(item.id)
-                              setFixedPreset(item.preset_type)
-                              setFixedName(item.name)
-                              setFixedAmount(String(item.amount))
-                              setFixedDueDay(String(item.due_day))
-                              setFixedCategoryId(item.category_id)
-                              setFixedNote(item.note)
-                              setFixedFormOpen(true)
-                              window.scrollTo({ top: 0, behavior: 'smooth' })
-                            }}
-                            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-[#FFF4EE] hover:text-[#C15F37]"
-                            aria-label="แก้ไขรายจ่ายประจำ"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm('ต้องการลบรายจ่ายประจำนี้ใช่ไหม?')) {
-                                void deleteFixedExpense(item.id)
-                              }
-                            }}
-                            className="rounded-lg p-1.5 text-[#A0A7B1] hover:bg-rose-50 hover:text-rose-600"
-                            aria-label="ลบรายจ่ายประจำ"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
+                  {monthlyObligations.paidItems.length > 0 && (
+                    <div className="space-y-2 border-t border-[#E5E7EB] pt-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          จ่ายแล้ว ({monthlyObligations.paidItems.length})
+                        </h4>
+                        <span className="text-[11px] font-semibold text-emerald-700">
+                          รวม {formatBaht(monthlyObligations.totalPaid)}
+                        </span>
+                      </div>
+                      <ul className="space-y-2">
+                        {monthlyObligations.paidItems.map(renderObligationRow)}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
         </>
       )}
 

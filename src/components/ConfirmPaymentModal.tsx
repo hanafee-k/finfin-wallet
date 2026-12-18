@@ -107,8 +107,8 @@ export function ConfirmPaymentModal({
         </div>
 
         <div className="rounded-xl border border-[#EED8CC] bg-[#FBF1EC] px-3 py-2 text-[11px] text-[#4B5563]">
-          แก้ยอดจ่ายจริงของเดือนนี้ได้ ระบบจะอัปเดตสถานะและสร้างรายการหักเงินลง
-          กระเป๋าหมวดนี้อัตโนมัติ
+          แก้ยอดจ่ายจริงของเดือนนี้ได้ ระบบจะเปลี่ยนสถานะเป็น &ldquo;จ่ายแล้ว&rdquo;
+          และบันทึกประวัติรายจ่ายแยกจากรายรับและรายได้ Grab อัตโนมัติ
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -186,7 +186,7 @@ export function ConfirmPaymentModal({
             disabled={submitting}
             className="rounded-xl bg-[#C15F37] py-2.5 text-xs font-semibold text-white hover:bg-[#A84D2C] disabled:opacity-50"
           >
-            ยืนยันและหักเงิน
+            ยืนยันจ่ายแล้ว
           </button>
         </div>
       </form>

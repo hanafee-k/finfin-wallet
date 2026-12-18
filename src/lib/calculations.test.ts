@@ -4,6 +4,7 @@ import type {
   AllocationSpendRecord,
   BudgetRecord,
   CategoryRecord,
+  FixedExpenseRecord,
   GoalRecord,
   GrabShiftRecord,
   InstallmentRecord,
@@ -22,6 +23,8 @@ import {
   computeGrabWeekdayStats,
   computeIncomeOverview,
   computeInstallmentStats,
+  computeMonthlyObligations,
+  computeMonthlySpendBreakdown,
   computeMonthlySummary,
   computeRecurringInstanceUuid,
   computeYearlySummary,
@@ -614,6 +617,148 @@ describe('computeIncomeOverview', () => {
       daysInMonth: 30,
       totalIncome: 981,
       avgPerDay: 490.5,
+    })
+  })
+})
+
+describe('computeMonthlyObligations', () => {
+  it('combines fixed expenses and active installments, splits paid/unpaid, and carries unfinished installments to next month', () => {
+    const fixed: FixedExpenseRecord[] = [
+      {
+        ...baseMeta,
+        id: 'f1',
+        name: 'ค่าหอ',
+        preset_type: 'ค่าหอ',
+        amount: 2000,
+        due_day: 5,
+        category_id: 'c-bill',
+        note: '',
+        last_paid_month: '2026-12',
+        last_paid_amount: 1950,
+      },
+      {
+        ...baseMeta,
+        id: 'f2',
+        name: 'ค่าเน็ต',
+        preset_type: 'ค่าเน็ต',
+        amount: 500,
+        due_day: 20,
+        category_id: 'c-bill',
+        note: '',
+        last_paid_month: null,
+        last_paid_amount: null,
+      },
+    ]
+
+    const installments: InstallmentRecord[] = [
+      {
+        ...baseMeta,
+        id: 'i1',
+        name: 'ผ่อนมือถือ',
+        monthly_amount: 1000,
+        total_installments: 6,
+        paid_installments: 2,
+        due_day: 10,
+        category_id: 'c-bill',
+        note: '',
+        last_paid_month: '2026-12',
+      },
+      {
+        ...baseMeta,
+        id: 'i2',
+        name: 'ผ่อนเสร็จแล้วเดือนนี้',
+        monthly_amount: 300,
+        total_installments: 3,
+        paid_installments: 3,
+        due_day: 15,
+        category_id: 'c-bill',
+        note: '',
+        last_paid_month: '2026-12',
+      },
+      {
+        ...baseMeta,
+        id: 'i3',
+        name: 'ผ่อนครบเดือนก่อน',
+        monthly_amount: 400,
+        total_installments: 2,
+        paid_installments: 2,
+        due_day: 12,
+        category_id: 'c-bill',
+        note: '',
+        last_paid_month: '2026-11',
+      },
+    ]
+
+    const spends: AllocationSpendRecord[] = [
+      {
+        ...baseMeta,
+        id: 's-f1',
+        category_id: 'c-bill',
+        amount: 1950,
+        date: '2026-12-05',
+        note: 'ค่าหอ',
+        source_type: 'fixed_expense',
+        source_id: 'f1',
+      },
+      {
+        ...baseMeta,
+        id: 's-i1',
+        category_id: 'c-bill',
+        amount: 1000,
+        date: '2026-12-10',
+        note: 'ผ่อนมือถือ (งวด 2/6)',
+        source_type: 'installment',
+        source_id: 'i1',
+      },
+      {
+        ...baseMeta,
+        id: 's-i2',
+        category_id: 'c-bill',
+        amount: 300,
+        date: '2026-12-15',
+        note: 'ผ่อนเสร็จแล้วเดือนนี้ (งวด 3/3)',
+        source_type: 'installment',
+        source_id: 'i2',
+      },
+    ]
+
+    const dec = computeMonthlyObligations('2026-12', fixed, installments, spends)
+    // Included: f1 (paid 1950), f2 (unpaid 500), i1 (paid 1000), i2 (paid 300). i3 excluded (completed in Nov).
+    expect(dec.totalCount).toBe(4)
+    expect(dec.paidCount).toBe(3)
+    expect(dec.unpaidCount).toBe(1)
+    expect(dec.totalScheduled).toBe(3800)
+    expect(dec.totalPaid).toBe(3250)
+    expect(dec.totalRemaining).toBe(500)
+    expect(dec.progressPercent).toBe(75)
+    expect(dec.unpaidItems.map((i) => i.id)).toEqual(['f2'])
+    expect(dec.paidItems.map((i) => i.id)).toEqual(['f1', 'i1', 'i2'])
+
+    const jan = computeMonthlyObligations('2027-01', fixed, installments, spends)
+    // Included in Jan: f1 (unpaid 2000), i1 (unpaid 1000, unfinished), f2 (unpaid 500).
+    // i2 and i3 are completed and not paid in Jan -> excluded!
+    expect(jan.totalCount).toBe(3)
+    expect(jan.paidCount).toBe(0)
+    expect(jan.unpaidCount).toBe(3)
+    expect(jan.totalScheduled).toBe(3500)
+    expect(jan.totalPaid).toBe(0)
+    expect(jan.totalRemaining).toBe(3500)
+    expect(jan.unpaidItems.map((i) => i.id)).toEqual(['f1', 'i1', 'f2'])
+  })
+
+  it('breaks down allocation spends by source type without affecting income', () => {
+    const spends: AllocationSpendRecord[] = [
+      { ...baseMeta, id: 's1', category_id: 'c-bill', amount: 100, date: '2026-12-01', note: '', source_type: 'manual', source_id: null },
+      { ...baseMeta, id: 's2', category_id: 'c-bill', amount: 500, date: '2026-12-05', note: '', source_type: 'fixed_expense', source_id: 'f1' },
+      { ...baseMeta, id: 's3', category_id: 'c-bill', amount: 1000, date: '2026-12-10', note: '', source_type: 'installment', source_id: 'i1' },
+      { ...baseMeta, id: 's4', category_id: 'c-bill', amount: 999, date: '2026-11-10', note: '', source_type: 'installment', source_id: 'i1' },
+    ]
+
+    expect(computeMonthlySpendBreakdown('2026-12', spends)).toEqual({
+      manual: 100,
+      fixedExpense: 500,
+      installment: 1000,
+      total: 1600,
     })
   })
 })

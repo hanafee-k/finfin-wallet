@@ -3,6 +3,7 @@ import type {
   AllocationSpendRecord,
   BudgetRecord,
   CategoryRecord,
+  FixedExpenseRecord,
   GoalRecord,
   GrabShiftRecord,
   InstallmentRecord,
@@ -1198,5 +1199,215 @@ export function computeIncomeOverview(
     avgPerDay,
     monthCount: months.length,
     months,
+  }
+}
+
+export interface MonthlyObligationItem {
+  kind: 'fixed' | 'installment'
+  id: string
+  name: string
+  categoryId: string
+  dueDay: number
+  scheduledAmount: number
+  paidAmount: number
+  isPaid: boolean
+  note: string
+  fixedExpense?: FixedExpenseRecord
+  installment?: InstallmentRecord
+  paidInstallments?: number
+  totalInstallments?: number
+  remainingInstallments?: number
+  remainingAmount?: number
+}
+
+export interface MonthlyObligationsResult {
+  month: string
+  items: MonthlyObligationItem[]
+  unpaidItems: MonthlyObligationItem[]
+  paidItems: MonthlyObligationItem[]
+  totalScheduled: number
+  totalPaid: number
+  totalRemaining: number
+  totalCount: number
+  paidCount: number
+  unpaidCount: number
+  progressPercent: number
+}
+
+export function computeMonthlyObligations(
+  month: string,
+  fixedExpenses: readonly FixedExpenseRecord[],
+  installments: readonly InstallmentRecord[],
+  allocationSpends: readonly AllocationSpendRecord[],
+): MonthlyObligationsResult {
+  const fixedMonthSpends = new Map<string, number>()
+  const installmentMonthSpends = new Map<string, number>()
+  const installmentAllPaidCount = new Map<string, number>()
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.source_id) continue
+    const spendMonth = spend.date.slice(0, 7)
+    if (spend.source_type === 'fixed_expense') {
+      if (spendMonth === month) {
+        fixedMonthSpends.set(
+          spend.source_id,
+          (fixedMonthSpends.get(spend.source_id) ?? 0) + toSatang(spend.amount),
+        )
+      }
+    } else if (spend.source_type === 'installment') {
+      installmentAllPaidCount.set(
+        spend.source_id,
+        (installmentAllPaidCount.get(spend.source_id) ?? 0) + 1,
+      )
+      if (spendMonth === month) {
+        installmentMonthSpends.set(
+          spend.source_id,
+          (installmentMonthSpends.get(spend.source_id) ?? 0) +
+            toSatang(spend.amount),
+        )
+      }
+    }
+  }
+
+  const items: MonthlyObligationItem[] = []
+
+  for (const fixed of fixedExpenses) {
+    if (fixed.deleted) continue
+    const monthSpendSatang = fixedMonthSpends.get(fixed.id)
+    const hasMonthSpend = monthSpendSatang !== undefined
+    const isPaid = hasMonthSpend || fixed.last_paid_month === month
+    const paidAmount = hasMonthSpend
+      ? fromSatang(monthSpendSatang)
+      : isPaid
+        ? (fixed.last_paid_amount ?? fixed.amount)
+        : 0
+
+    items.push({
+      kind: 'fixed',
+      id: fixed.id,
+      name: fixed.name,
+      categoryId: fixed.category_id,
+      dueDay: fixed.due_day,
+      scheduledAmount: fixed.amount,
+      paidAmount,
+      isPaid,
+      note: fixed.note,
+      fixedExpense: fixed,
+    })
+  }
+
+  for (const inst of installments) {
+    if (inst.deleted) continue
+    const paidInstallments = Math.max(
+      inst.paid_installments,
+      installmentAllPaidCount.get(inst.id) ?? 0,
+    )
+    const monthSpendSatang = installmentMonthSpends.get(inst.id)
+    const hasMonthSpend = monthSpendSatang !== undefined
+    const isPaidInMonth = hasMonthSpend || inst.last_paid_month === month
+    const isCompleted = paidInstallments >= inst.total_installments
+
+    // Show active (unfinished) installments in every month until completed,
+    // and keep completed installments visible only in the month they were paid.
+    if (isCompleted && !isPaidInMonth) continue
+
+    const stats = computeInstallmentStats({
+      ...inst,
+      paid_installments: paidInstallments,
+    })
+    const paidAmount = hasMonthSpend
+      ? fromSatang(monthSpendSatang)
+      : isPaidInMonth
+        ? inst.monthly_amount
+        : 0
+
+    items.push({
+      kind: 'installment',
+      id: inst.id,
+      name: inst.name,
+      categoryId: inst.category_id,
+      dueDay: inst.due_day,
+      scheduledAmount: inst.monthly_amount,
+      paidAmount,
+      isPaid: isPaidInMonth,
+      note: inst.note,
+      installment: inst,
+      paidInstallments,
+      totalInstallments: inst.total_installments,
+      remainingInstallments: stats.remainingInstallments,
+      remainingAmount: stats.remainingAmount,
+    })
+  }
+
+  const sortByDue = (a: MonthlyObligationItem, b: MonthlyObligationItem) =>
+    a.dueDay - b.dueDay || a.name.localeCompare(b.name, 'th')
+
+  const unpaidItems = items.filter((item) => !item.isPaid).sort(sortByDue)
+  const paidItems = items.filter((item) => item.isPaid).sort(sortByDue)
+
+  let totalScheduledSatang = 0
+  let totalPaidSatang = 0
+  let totalRemainingSatang = 0
+
+  for (const item of items) {
+    totalScheduledSatang += toSatang(item.scheduledAmount)
+    if (item.isPaid) {
+      totalPaidSatang += toSatang(item.paidAmount)
+    } else {
+      totalRemainingSatang += toSatang(item.scheduledAmount)
+    }
+  }
+
+  const totalCount = items.length
+  const paidCount = paidItems.length
+  const unpaidCount = unpaidItems.length
+  const progressPercent =
+    totalCount > 0 ? Math.round((paidCount / totalCount) * 100) : 0
+
+  return {
+    month,
+    items: [...unpaidItems, ...paidItems],
+    unpaidItems,
+    paidItems,
+    totalScheduled: fromSatang(totalScheduledSatang),
+    totalPaid: fromSatang(totalPaidSatang),
+    totalRemaining: fromSatang(totalRemainingSatang),
+    totalCount,
+    paidCount,
+    unpaidCount,
+    progressPercent,
+  }
+}
+
+export function computeMonthlySpendBreakdown(
+  month: string,
+  allocationSpends: readonly AllocationSpendRecord[],
+): {
+  manual: number
+  fixedExpense: number
+  installment: number
+  total: number
+} {
+  let manualSatang = 0
+  let fixedSatang = 0
+  let installmentSatang = 0
+
+  for (const spend of allocationSpends) {
+    if (spend.deleted || !spend.date.startsWith(month)) continue
+    const satang = toSatang(spend.amount)
+    if (spend.source_type === 'fixed_expense') {
+      fixedSatang += satang
+    } else if (spend.source_type === 'installment') {
+      installmentSatang += satang
+    } else {
+      manualSatang += satang
+    }
+  }
+
+  return {
+    manual: fromSatang(manualSatang),
+    fixedExpense: fromSatang(fixedSatang),
+    installment: fromSatang(installmentSatang),
+    total: fromSatang(manualSatang + fixedSatang + installmentSatang),
   }
 }

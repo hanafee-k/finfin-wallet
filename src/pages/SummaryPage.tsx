@@ -45,6 +45,7 @@ import {
   computeBudgetStatuses,
   computeGrabShift,
   computeIncomeOverview,
+  computeMonthlySpendBreakdown,
   computeMonthlySummary,
   computeYearlySummary,
 } from '../lib/calculations'
@@ -190,6 +191,11 @@ export function SummaryPage() {
         allocationSpends,
       ),
     [selectedMonth, transactions, grabShifts, categories, allocationSpends],
+  )
+
+  const spendBreakdown = useMemo(
+    () => computeMonthlySpendBreakdown(selectedMonth, allocationSpends),
+    [selectedMonth, allocationSpends],
   )
 
   const incomeOverview = useMemo(
@@ -602,36 +608,32 @@ export function SummaryPage() {
           <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs text-[#4B5563]">เงินเหลือเดือนนี้</p>
-                <p
-                  className={cn(
-                    'text-2xl font-bold',
-                    summary.balance >= 0 ? 'text-emerald-600' : 'text-rose-600',
-                  )}
-                >
-                  {formatBaht(summary.balance)}
+                <h2 className="text-sm font-bold text-[#1A1A1A]">
+                  สรุปรายรับ–รายจ่าย {formatThaiMonth(selectedMonth)}
+                </h2>
+                <p className="mt-0.5 text-[11px] text-[#4B5563]">
+                  แยกบัญชีรายรับและรายจ่ายชัดเจน (ไม่นำรายจ่ายมาหักจากรายรับ)
                 </p>
-                <div className="mt-0.5">
-                  <DiffText diff={summary.balanceDiff} />
-                </div>
               </div>
               <button
                 type="button"
                 onClick={() => openSpendModal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C15F37] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A84D2C]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#C15F37] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A84D2C]"
               >
                 <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 หักใช้เงิน
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3">
-              <div className="rounded-xl bg-emerald-50/80 p-3">
-                <p className="text-xs text-emerald-800">รายรับรวม</p>
-                <p className="mt-0.5 text-base font-bold text-emerald-600">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/80 p-3.5">
+                <p className="text-xs font-semibold text-emerald-800">
+                  รายรับรวม
+                </p>
+                <p className="mt-1 text-xl font-bold text-emerald-600">
                   {formatBaht(summary.totalIncome)}
                 </p>
-                <p className="mt-0.5 text-[10px] text-emerald-700">
+                <p className="mt-1 text-[11px] text-emerald-700">
                   ทั่วไป {formatBaht(summary.transactionIncome)} · Grab{' '}
                   {formatBaht(summary.grabGrossIncome)}
                 </p>
@@ -640,15 +642,31 @@ export function SummaryPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-rose-50/80 p-3">
-                <p className="text-xs text-rose-800">รายจ่ายรวม</p>
-                <p className="mt-0.5 text-base font-bold text-rose-600">
+              <div className="rounded-xl border border-rose-100 bg-rose-50/80 p-3.5">
+                <p className="text-xs font-semibold text-rose-800">
+                  รายจ่ายรวม
+                </p>
+                <p className="mt-1 text-xl font-bold text-rose-600">
                   {formatBaht(summary.totalExpense)}
                 </p>
-                <p className="mt-0.5 text-[10px] text-rose-700">
-                  ทั่วไป+หักใช้ {formatBaht(summary.transactionExpense)} · Grab{' '}
-                  {formatBaht(summary.grabCostExpense)}
-                </p>
+                <div className="mt-1 space-y-0.5 text-[11px] text-rose-700">
+                  <p>
+                    ทั่วไป+หักใช้{' '}
+                    {formatBaht(
+                      Math.max(
+                        0,
+                        summary.transactionExpense -
+                          spendBreakdown.fixedExpense -
+                          spendBreakdown.installment,
+                      ),
+                    )}{' '}
+                    · Grab {formatBaht(summary.grabCostExpense)}
+                  </p>
+                  <p>
+                    รายจ่ายประจำ {formatBaht(spendBreakdown.fixedExpense)} ·
+                    ผ่อนชำระ {formatBaht(spendBreakdown.installment)}
+                  </p>
+                </div>
                 <div className="mt-1">
                   <DiffText diff={summary.expenseDiff} invert />
                 </div>
@@ -1126,38 +1144,40 @@ export function SummaryPage() {
       {tab === 'yearly' && (
         <>
           <div className="space-y-3 rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#4B5563]">
-                เงินเหลือทั้งปี พ.ศ. {toBuddhistYear(selectedYear)}
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-[#1A1A1A]">
+                  สรุปทั้งปี พ.ศ. {toBuddhistYear(selectedYear)}
+                </span>
+                <p className="text-[11px] text-[#4B5563]">
+                  แสดงรายรับและรายจ่ายแยกกัน (ไม่หักลบกัน)
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C]"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 ส่งออก Excel
               </button>
             </div>
-            <p className="text-2xl font-bold text-[#1A1A1A]">
-              {formatBaht(yearlySummary.totalBalance)}
-            </p>
-            <div className="grid grid-cols-3 gap-2 border-t border-[#EED8CC] pt-2.5 text-xs">
-              <div>
+            <div className="grid grid-cols-3 gap-2 border-t border-[#EED8CC] pt-3 text-xs">
+              <div className="rounded-xl bg-white/80 p-2.5">
                 <span className="text-[11px] text-[#4B5563]">รายรับทั้งปี</span>
-                <p className="font-bold text-emerald-600">
+                <p className="mt-0.5 text-sm font-bold text-emerald-600">
                   {formatBaht(yearlySummary.totalIncome)}
                 </p>
               </div>
-              <div>
+              <div className="rounded-xl bg-white/80 p-2.5">
                 <span className="text-[11px] text-[#4B5563]">รายจ่ายทั้งปี</span>
-                <p className="font-bold text-rose-600">
+                <p className="mt-0.5 text-sm font-bold text-rose-600">
                   {formatBaht(yearlySummary.totalExpense)}
                 </p>
               </div>
-              <div>
+              <div className="rounded-xl bg-white/80 p-2.5">
                 <span className="text-[11px] text-[#4B5563]">สุทธิ Grab</span>
-                <p className="font-bold text-[#1A1A1A]">
+                <p className="mt-0.5 text-sm font-bold text-[#1A1A1A]">
                   {formatBaht(yearlySummary.grabNetIncome)}
                 </p>
               </div>
@@ -1195,7 +1215,6 @@ export function SummaryPage() {
                     <th className="py-1.5">เดือน</th>
                     <th className="py-1.5 text-right">รายรับ</th>
                     <th className="py-1.5 text-right">รายจ่าย</th>
-                    <th className="py-1.5 text-right">คงเหลือ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
@@ -1204,19 +1223,11 @@ export function SummaryPage() {
                       <td className="py-2 font-medium text-[#1A1A1A]">
                         {m.shortLabel}
                       </td>
-                      <td className="py-2 text-right text-emerald-600">
+                      <td className="py-2 text-right font-semibold text-emerald-600">
                         {formatBaht(m.totalIncome)}
                       </td>
-                      <td className="py-2 text-right text-rose-600">
+                      <td className="py-2 text-right font-semibold text-rose-600">
                         {formatBaht(m.totalExpense)}
-                      </td>
-                      <td
-                        className={cn(
-                          'py-2 text-right font-semibold',
-                          m.balance >= 0 ? 'text-[#1A1A1A]' : 'text-rose-600',
-                        )}
-                      >
-                        {formatBaht(m.balance)}
                       </td>
                     </tr>
                   ))}
