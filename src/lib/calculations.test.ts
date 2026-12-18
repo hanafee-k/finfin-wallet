@@ -22,6 +22,8 @@ import {
   computeGrabSummary,
   computeGrabWeekdayStats,
   computeIncomeOverview,
+  computeInstallmentDetail,
+  computeInstallmentPlan,
   computeInstallmentStats,
   computeMonthlyObligations,
   computeMonthlySpendBreakdown,
@@ -30,8 +32,10 @@ import {
   computeYearlySummary,
   countGrabGoalDays,
   findDueRecurringItems,
+  formatInstallmentNoteWithTotal,
   getDaysInMonth,
   GRAB_EXPENSE_CATEGORY_ID,
+  parseInstallmentNoteMeta,
 } from './calculations'
 
 const baseMeta = {
@@ -760,5 +764,89 @@ describe('computeMonthlyObligations', () => {
       installment: 1000,
       total: 1600,
     })
+  })
+})
+
+describe('computeInstallmentPlan and computeInstallmentDetail', () => {
+  it('computes auto-average plan matching 1,465 / 6 = 244.17 with adjusted final installment', () => {
+    const plan = computeInstallmentPlan({
+      mode: 'auto',
+      totalAmount: 1465,
+      totalInstallments: 6,
+    })
+    expect(plan).toEqual({
+      mode: 'auto',
+      totalAmount: 1465,
+      totalInstallments: 6,
+      monthlyAmount: 244.17,
+      lastInstallmentAmount: 244.15,
+      estimatedPayoffMonths: 6,
+      isExactEven: false,
+    })
+  })
+
+  it('computes custom monthly plan with remaining and final installment', () => {
+    const plan = computeInstallmentPlan({
+      mode: 'custom',
+      totalAmount: 1465,
+      totalInstallments: 6,
+      customMonthlyAmount: 250,
+    })
+    expect(plan).toEqual({
+      mode: 'custom',
+      totalAmount: 1465,
+      totalInstallments: 6,
+      monthlyAmount: 250,
+      lastInstallmentAmount: 215,
+      estimatedPayoffMonths: 6,
+      isExactEven: false,
+    })
+  })
+
+  it('encodes and parses totalAmount metadata cleanly without breaking existing notes', () => {
+    const encoded = formatInstallmentNoteWithTotal('ผ่อน 0%', 1465)
+    expect(encoded).toBe('ผ่อน 0% [ยอดรวม:1465]')
+    expect(parseInstallmentNoteMeta(encoded)).toEqual({
+      cleanNote: 'ผ่อน 0%',
+      totalAmount: 1465,
+    })
+    expect(parseInstallmentNoteMeta('หมายเหตุเดิม')).toEqual({
+      cleanNote: 'หมายเหตุเดิม',
+      totalAmount: null,
+    })
+  })
+
+  it('tracks remaining debt from actual payments and defaults last installment to exact remaining balance', () => {
+    const item: InstallmentRecord = {
+      ...baseMeta,
+      id: 'inst-1',
+      name: 'Credit TikTok',
+      monthly_amount: 244.17,
+      total_installments: 6,
+      paid_installments: 5,
+      due_day: 15,
+      category_id: 'c-bill',
+      note: formatInstallmentNoteWithTotal('ผ่อน 0%', 1465),
+      last_paid_month: '2026-11',
+    }
+    const payments: AllocationSpendRecord[] = Array.from({ length: 5 }, (_, idx) => ({
+      ...baseMeta,
+      id: `p-${idx + 1}`,
+      category_id: 'c-bill',
+      amount: 244.17,
+      date: `2026-0${idx + 7}-15`,
+      note: `Credit TikTok (งวด ${idx + 1}/6)`,
+      source_type: 'installment',
+      source_id: 'inst-1',
+    }))
+
+    const detail = computeInstallmentDetail(item, payments)
+    expect(detail.cleanNote).toBe('ผ่อน 0%')
+    expect(detail.totalAmount).toBe(1465)
+    expect(detail.paidAmount).toBe(1220.85)
+    expect(detail.remainingAmount).toBe(244.15)
+    expect(detail.remainingInstallments).toBe(1)
+    expect(detail.nextPaymentAmount).toBe(244.15)
+    expect(detail.lastInstallmentAmount).toBe(244.15)
   })
 })

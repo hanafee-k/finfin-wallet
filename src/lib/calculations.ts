@@ -892,11 +892,188 @@ export function computeYearlySummary(
   }
 }
 
+const INSTALLMENT_TOTAL_META_REGEX = /\s*\[ยอดรวม:(\d+(?:\.\d{1,2})?)\]\s*$/
+
+export function parseInstallmentNoteMeta(note: string): {
+  cleanNote: string
+  totalAmount: number | null
+} {
+  const match = INSTALLMENT_TOTAL_META_REGEX.exec(note)
+  if (!match) {
+    return { cleanNote: note.trim(), totalAmount: null }
+  }
+  const parsed = Number(match[1])
+  const cleanNote = note.replace(INSTALLMENT_TOTAL_META_REGEX, '').trim()
+  return {
+    cleanNote,
+    totalAmount: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+  }
+}
+
+export function formatInstallmentNoteWithTotal(
+  cleanNote: string,
+  totalAmount: number | null,
+): string {
+  const trimmed = cleanNote.replace(INSTALLMENT_TOTAL_META_REGEX, '').trim()
+  if (totalAmount === null || !Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return trimmed
+  }
+  const normalized = fromSatang(toSatang(totalAmount))
+  return trimmed ? `${trimmed} [ยอดรวม:${normalized}]` : `[ยอดรวม:${normalized}]`
+}
+
+export interface InstallmentPlanPreview {
+  mode: 'auto' | 'custom'
+  totalAmount: number
+  totalInstallments: number
+  monthlyAmount: number
+  lastInstallmentAmount: number
+  estimatedPayoffMonths: number
+  isExactEven: boolean
+}
+
+export function computeInstallmentPlan(params: {
+  mode: 'auto' | 'custom'
+  totalAmount: number
+  totalInstallments: number
+  customMonthlyAmount?: number
+}): InstallmentPlanPreview | null {
+  const totalInstallments = Math.round(params.totalInstallments)
+  const totalSatang = toSatang(params.totalAmount)
+  if (!Number.isFinite(totalInstallments) || totalInstallments < 1) return null
+  if (totalSatang <= 0) return null
+
+  if (params.mode === 'auto') {
+    const monthlySatang = Math.round(totalSatang / totalInstallments)
+    if (monthlySatang <= 0) return null
+    const precedingSatang = monthlySatang * Math.max(0, totalInstallments - 1)
+    let lastSatang = totalSatang - precedingSatang
+    // If rounding up caused preceding payments to exceed total, floor instead
+    const effectiveMonthlySatang =
+      lastSatang < 0 ? Math.floor(totalSatang / totalInstallments) : monthlySatang
+    lastSatang =
+      totalSatang - effectiveMonthlySatang * Math.max(0, totalInstallments - 1)
+
+    return {
+      mode: 'auto',
+      totalAmount: fromSatang(totalSatang),
+      totalInstallments,
+      monthlyAmount: fromSatang(effectiveMonthlySatang),
+      lastInstallmentAmount: fromSatang(lastSatang),
+      estimatedPayoffMonths: totalInstallments,
+      isExactEven: lastSatang === effectiveMonthlySatang,
+    }
+  }
+
+  const customMonthlySatang = toSatang(params.customMonthlyAmount ?? 0)
+  if (customMonthlySatang <= 0) return null
+
+  const estimatedPayoffMonths = Math.max(
+    1,
+    Math.ceil(totalSatang / customMonthlySatang),
+  )
+  const scheduledPreceding =
+    customMonthlySatang * Math.max(0, totalInstallments - 1)
+  const rawLastSatang = totalSatang - scheduledPreceding
+  const lastSatang =
+    rawLastSatang >= 0
+      ? rawLastSatang
+      : totalSatang -
+        customMonthlySatang * Math.max(0, estimatedPayoffMonths - 1)
+
+  return {
+    mode: 'custom',
+    totalAmount: fromSatang(totalSatang),
+    totalInstallments,
+    monthlyAmount: fromSatang(customMonthlySatang),
+    lastInstallmentAmount: fromSatang(Math.max(0, lastSatang)),
+    estimatedPayoffMonths,
+    isExactEven:
+      estimatedPayoffMonths === totalInstallments &&
+      lastSatang === customMonthlySatang,
+  }
+}
+
 export interface InstallmentStats {
   remainingInstallments: number
   remainingAmount: number
   isCompleted: boolean
   progressPercent: number
+}
+
+export interface InstallmentDetail extends InstallmentStats {
+  cleanNote: string
+  totalAmount: number
+  paidAmount: number
+  nextPaymentAmount: number
+  lastInstallmentAmount: number
+  hasCustomTotal: boolean
+}
+
+export function computeInstallmentDetail(
+  item: Pick<
+    InstallmentRecord,
+    'monthly_amount' | 'total_installments' | 'paid_installments' | 'note'
+  >,
+  payments: readonly Pick<AllocationSpendRecord, 'amount' | 'deleted'>[] = [],
+): InstallmentDetail {
+  const { cleanNote, totalAmount: metaTotal } = parseInstallmentNoteMeta(
+    item.note ?? '',
+  )
+  const total = Math.max(1, Math.round(item.total_installments))
+  const activePayments = payments.filter((p) => !p.deleted)
+  const paid = Math.max(
+    0,
+    Math.min(total, Math.max(Math.round(item.paid_installments), activePayments.length)),
+  )
+  const remainingInstallments = Math.max(0, total - paid)
+  const monthlySatang = toSatang(item.monthly_amount)
+  const totalSatang =
+    metaTotal !== null ? toSatang(metaTotal) : total * monthlySatang
+
+  let paidAmountSatang = 0
+  if (activePayments.length > 0) {
+    for (const p of activePayments) {
+      paidAmountSatang += toSatang(p.amount)
+    }
+    // If legacy paid_installments is higher than recorded payment rows,
+    // account for the unrecorded earlier installments at monthly_amount.
+    const unrecordedCount = Math.max(0, paid - activePayments.length)
+    paidAmountSatang += unrecordedCount * monthlySatang
+  } else {
+    paidAmountSatang = paid * monthlySatang
+  }
+
+  const remainingSatang =
+    remainingInstallments === 0 ? 0 : Math.max(0, totalSatang - paidAmountSatang)
+
+  const lastInstallmentSatang =
+    remainingInstallments <= 1
+      ? remainingSatang
+      : Math.max(
+          0,
+          remainingSatang - monthlySatang * (remainingInstallments - 1),
+        )
+
+  const nextPaymentSatang =
+    remainingInstallments === 0
+      ? 0
+      : remainingInstallments === 1
+        ? remainingSatang
+        : Math.min(monthlySatang, remainingSatang)
+
+  return {
+    cleanNote,
+    totalAmount: fromSatang(totalSatang),
+    paidAmount: fromSatang(paidAmountSatang),
+    remainingInstallments,
+    remainingAmount: fromSatang(remainingSatang),
+    nextPaymentAmount: fromSatang(nextPaymentSatang),
+    lastInstallmentAmount: fromSatang(lastInstallmentSatang),
+    hasCustomTotal: metaTotal !== null,
+    isCompleted: remainingInstallments === 0,
+    progressPercent: Math.round((paid / total) * 1000) / 10,
+  }
 }
 
 export function computeInstallmentStats(
@@ -1242,7 +1419,7 @@ export function computeMonthlyObligations(
 ): MonthlyObligationsResult {
   const fixedMonthSpends = new Map<string, number>()
   const installmentMonthSpends = new Map<string, number>()
-  const installmentAllPaidCount = new Map<string, number>()
+  const installmentAllPayments = new Map<string, AllocationSpendRecord[]>()
 
   for (const spend of allocationSpends) {
     if (spend.deleted || !spend.source_id) continue
@@ -1255,10 +1432,9 @@ export function computeMonthlyObligations(
         )
       }
     } else if (spend.source_type === 'installment') {
-      installmentAllPaidCount.set(
-        spend.source_id,
-        (installmentAllPaidCount.get(spend.source_id) ?? 0) + 1,
-      )
+      const list = installmentAllPayments.get(spend.source_id) ?? []
+      list.push(spend)
+      installmentAllPayments.set(spend.source_id, list)
       if (spendMonth === month) {
         installmentMonthSpends.set(
           spend.source_id,
@@ -1298,9 +1474,10 @@ export function computeMonthlyObligations(
 
   for (const inst of installments) {
     if (inst.deleted) continue
+    const instPayments = installmentAllPayments.get(inst.id) ?? []
     const paidInstallments = Math.max(
       inst.paid_installments,
-      installmentAllPaidCount.get(inst.id) ?? 0,
+      instPayments.length,
     )
     const monthSpendSatang = installmentMonthSpends.get(inst.id)
     const hasMonthSpend = monthSpendSatang !== undefined
@@ -1311,15 +1488,23 @@ export function computeMonthlyObligations(
     // and keep completed installments visible only in the month they were paid.
     if (isCompleted && !isPaidInMonth) continue
 
-    const stats = computeInstallmentStats({
-      ...inst,
-      paid_installments: paidInstallments,
-    })
+    const detail = computeInstallmentDetail(
+      {
+        ...inst,
+        paid_installments: paidInstallments,
+      },
+      instPayments,
+    )
     const paidAmount = hasMonthSpend
       ? fromSatang(monthSpendSatang)
       : isPaidInMonth
         ? inst.monthly_amount
         : 0
+    const scheduledAmount = isPaidInMonth
+      ? paidAmount
+      : detail.nextPaymentAmount > 0
+        ? detail.nextPaymentAmount
+        : inst.monthly_amount
 
     items.push({
       kind: 'installment',
@@ -1327,15 +1512,15 @@ export function computeMonthlyObligations(
       name: inst.name,
       categoryId: inst.category_id,
       dueDay: inst.due_day,
-      scheduledAmount: inst.monthly_amount,
+      scheduledAmount,
       paidAmount,
       isPaid: isPaidInMonth,
-      note: inst.note,
+      note: detail.cleanNote,
       installment: inst,
       paidInstallments,
       totalInstallments: inst.total_installments,
-      remainingInstallments: stats.remainingInstallments,
-      remainingAmount: stats.remainingAmount,
+      remainingInstallments: detail.remainingInstallments,
+      remainingAmount: detail.remainingAmount,
     })
   }
 

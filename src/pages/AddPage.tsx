@@ -52,9 +52,12 @@ import {
 import {
   buildUnifiedHistory,
   computeBudgetStatuses,
-  computeInstallmentStats,
+  computeInstallmentDetail,
+  computeInstallmentPlan,
   computeMonthlyObligations,
   computeMonthlySummary,
+  formatInstallmentNoteWithTotal,
+  parseInstallmentNoteMeta,
   type MonthlyObligationItem,
   type UnifiedHistoryItem,
 } from '../lib/calculations'
@@ -157,9 +160,11 @@ export function AddPage() {
   const [convertingCreditTikTok, setConvertingCreditTikTok] = useState(false)
 
   // Installments state
+  const [instMode, setInstMode] = useState<'auto' | 'custom'>('auto')
   const [instName, setInstName] = useState('')
+  const [instTotalAmount, setInstTotalAmount] = useState('')
   const [instMonthly, setInstMonthly] = useState('')
-  const [instTotal, setInstTotal] = useState('10')
+  const [instTotal, setInstTotal] = useState('6')
   const [instPaid, setInstPaid] = useState('0')
   const [instDueDay, setInstDueDay] = useState('5')
   const [instCategoryId, setInstCategoryId] = useState('')
@@ -343,6 +348,66 @@ export function AddPage() {
         (item) => getPaidInstallmentCount(item) >= item.total_installments,
       ),
     [installments, installmentPaymentHistory],
+  )
+
+  const unpaidActiveInstallments = useMemo(
+    () =>
+      activeInstallments.filter((item) => {
+        const paymentHistory = installmentPaymentHistory.get(item.id) ?? []
+        return !(
+          item.last_paid_month === currentMonth ||
+          paymentHistory.some((p) => p.date.slice(0, 7) === currentMonth)
+        )
+      }),
+    [activeInstallments, installmentPaymentHistory, currentMonth],
+  )
+
+  const paidActiveInstallments = useMemo(
+    () =>
+      activeInstallments.filter((item) => {
+        const paymentHistory = installmentPaymentHistory.get(item.id) ?? []
+        return (
+          item.last_paid_month === currentMonth ||
+          paymentHistory.some((p) => p.date.slice(0, 7) === currentMonth)
+        )
+      }),
+    [activeInstallments, installmentPaymentHistory, currentMonth],
+  )
+
+  const installmentPlanPreview = useMemo(() => {
+    const totalCount = Number(instTotal)
+    const totalAmt = Number(instTotalAmount)
+    const customMonthly = Number(instMonthly)
+    if (!Number.isFinite(totalCount) || totalCount < 1) return null
+    if (instMode === 'auto') {
+      if (!Number.isFinite(totalAmt) || totalAmt <= 0) return null
+      return computeInstallmentPlan({
+        mode: 'auto',
+        totalAmount: totalAmt,
+        totalInstallments: totalCount,
+      })
+    }
+    if (!Number.isFinite(customMonthly) || customMonthly <= 0) return null
+    const effectiveTotal =
+      Number.isFinite(totalAmt) && totalAmt > 0
+        ? totalAmt
+        : customMonthly * Math.round(totalCount)
+    return computeInstallmentPlan({
+      mode: 'custom',
+      totalAmount: effectiveTotal,
+      totalInstallments: totalCount,
+      customMonthlyAmount: customMonthly,
+    })
+  }, [instMode, instTotalAmount, instMonthly, instTotal])
+
+  const totalRemainingDebtAll = useMemo(
+    () =>
+      activeInstallments.reduce((sum, item) => {
+        const payments = installmentPaymentHistory.get(item.id) ?? []
+        const detail = computeInstallmentDetail(item, payments)
+        return sum + detail.remainingAmount
+      }, 0),
+    [activeInstallments, installmentPaymentHistory],
   )
 
   const creditTikTokFixedExpenses = useMemo(
@@ -546,13 +611,58 @@ export function AddPage() {
     setInstError(null)
     setInstFeedback(null)
     try {
+      const totalCount = Math.round(Number(instTotal))
+      if (!Number.isInteger(totalCount) || totalCount < 1) {
+        throw new Error('จำนวนงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 งวดขึ้นไป')
+      }
+
+      const rawTotalAmount = instTotalAmount.trim()
+        ? Number(instTotalAmount)
+        : null
+      if (
+        rawTotalAmount !== null &&
+        (!Number.isFinite(rawTotalAmount) || rawTotalAmount <= 0)
+      ) {
+        throw new Error('ยอดหนี้ทั้งหมดต้องมากกว่า 0')
+      }
+
+      let resolvedMonthly: number
+      let resolvedTotalAmount: number | null = rawTotalAmount
+
+      if (instMode === 'auto') {
+        if (rawTotalAmount === null) {
+          throw new Error('กรุณากรอกยอดหนี้ทั้งหมดเพื่อเฉลี่ยยอดอัตโนมัติ')
+        }
+        const plan = computeInstallmentPlan({
+          mode: 'auto',
+          totalAmount: rawTotalAmount,
+          totalInstallments: totalCount,
+        })
+        if (!plan) throw new Error('ไม่สามารถคำนวณยอดผ่อนอัตโนมัติได้')
+        resolvedMonthly = plan.monthlyAmount
+      } else {
+        const customMonthly = Number(instMonthly)
+        if (!Number.isFinite(customMonthly) || customMonthly <= 0) {
+          throw new Error('กรุณากรอกยอดผ่อนต่อเดือนที่มากกว่า 0')
+        }
+        resolvedMonthly = customMonthly
+        if (resolvedTotalAmount === null) {
+          resolvedTotalAmount = null
+        }
+      }
+
+      const encodedNote = formatInstallmentNoteWithTotal(
+        instNote,
+        resolvedTotalAmount,
+      )
+
       const installmentInput = {
         name: instName,
-        monthly_amount: Number(instMonthly),
-        total_installments: Number(instTotal),
+        monthly_amount: resolvedMonthly,
+        total_installments: totalCount,
         due_day: Number(instDueDay),
         category_id: instCategoryId,
-        note: instNote,
+        note: encodedNote,
       }
       if (editingInstallmentId) {
         await updateInstallment(editingInstallmentId, installmentInput)
@@ -564,9 +674,11 @@ export function AddPage() {
         })
         setInstFeedback('เพิ่มรายการผ่อนชำระแล้ว')
       }
+      setInstMode('auto')
       setInstName('')
+      setInstTotalAmount('')
       setInstMonthly('')
-      setInstTotal('10')
+      setInstTotal('6')
       setInstPaid('0')
       setInstDueDay('5')
       setInstCategoryId('')
@@ -578,23 +690,42 @@ export function AddPage() {
   }
 
   function beginEditInstallment(item: InstallmentRecord) {
+    const meta = parseInstallmentNoteMeta(item.note)
+    const autoPlan =
+      meta.totalAmount !== null
+        ? computeInstallmentPlan({
+            mode: 'auto',
+            totalAmount: meta.totalAmount,
+            totalInstallments: item.total_installments,
+          })
+        : null
+    const isAutoMatch =
+      autoPlan !== null &&
+      Math.abs(autoPlan.monthlyAmount - item.monthly_amount) < 0.01
+
     setEditingInstallmentId(item.id)
+    setInstMode(isAutoMatch ? 'auto' : 'custom')
     setInstName(item.name)
+    setInstTotalAmount(
+      meta.totalAmount !== null ? String(meta.totalAmount) : '',
+    )
     setInstMonthly(String(item.monthly_amount))
     setInstTotal(String(item.total_installments))
     setInstPaid(String(item.paid_installments))
     setInstDueDay(String(item.due_day))
     setInstCategoryId(item.category_id)
-    setInstNote(item.note)
+    setInstNote(meta.cleanNote)
     setInstError(null)
     setInstFeedback(null)
   }
 
   function cancelEditInstallment() {
     setEditingInstallmentId(null)
+    setInstMode('auto')
     setInstName('')
+    setInstTotalAmount('')
     setInstMonthly('')
-    setInstTotal('10')
+    setInstTotal('6')
     setInstPaid('0')
     setInstDueDay('5')
     setInstCategoryId('')
@@ -612,18 +743,29 @@ export function AddPage() {
         categoryId: payload.categoryId,
         note: payload.note,
       })
-      setFixedFeedback(
-        `จ่าย "${paymentModal.item.name}" ยอดจริง ${formatBaht(payload.actualAmount)} และบันทึกประวัติรายจ่ายแล้ว (ไม่หักจากรายรับ)`,
-      )
+      const msg = `จ่าย "${paymentModal.item.name}" ยอดจริง ${formatBaht(payload.actualAmount)} · เปลี่ยนสถานะเป็น "จ่ายแล้ว" และบันทึกประวัติรายจ่ายแล้ว (ไม่หักจากรายรับ)`
+      setFixedFeedback(msg)
     } else {
-      await confirmPayInstallment({
-        installmentId: paymentModal.item.id,
+      const target = paymentModal.item
+      const createdSpend = await confirmPayInstallment({
+        installmentId: target.id,
         actualAmount: payload.actualAmount,
         date: payload.date,
         categoryId: payload.categoryId,
         note: payload.note,
       })
-      const successMsg = `จ่ายงวด "${paymentModal.item.name}" ยอด ${formatBaht(payload.actualAmount)} และบันทึกประวัติรายจ่ายแล้ว (ไม่หักจากรายรับ)`
+      const prevPayments = installmentPaymentHistory.get(target.id) ?? []
+      const updatedDetail = computeInstallmentDetail(
+        {
+          ...target,
+          paid_installments: Math.min(
+            target.total_installments,
+            getPaidInstallmentCount(target) + 1,
+          ),
+        },
+        [...prevPayments, createdSpend],
+      )
+      const successMsg = `จ่ายงวด "${target.name}" ยอด ${formatBaht(payload.actualAmount)} · สถานะ "จ่ายแล้ว" · เหลืออีก ${updatedDetail.remainingInstallments} งวด · ยอดหนี้ผ่อนคงเหลือ ${formatBaht(updatedDetail.remainingAmount)} (ไม่หักจากรายรับ)`
       setInstFeedback(successMsg)
       setFixedFeedback(successMsg)
     }
@@ -1541,42 +1683,137 @@ export function AddPage() {
             onSubmit={handleInstallmentSubmit}
             className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
           >
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#1A1A1A]">
-              <CreditCard className="h-4 w-4 text-[#C15F37]" />
-              {editingInstallmentId ? 'แก้ไขรายการผ่อนชำระ' : 'เพิ่มรายการผ่อนชำระ'}
-            </h2>
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#1A1A1A]">
+                <CreditCard className="h-4 w-4 text-[#C15F37]" />
+                {editingInstallmentId ? 'แก้ไขรายการผ่อนชำระ' : 'เพิ่มรายการผ่อนชำระ'}
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[#4B5563]">
+                ยอดผ่อนจะถูกนำไปรวมในรายจ่ายเฉพาะเดือนที่กดจ่ายจริงเท่านั้น
+                ไม่นำยอดหนี้ทั้งหมดไปนับเป็นรายจ่ายล่วงหน้า
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#4B5563]">
+                ชื่อรายการผ่อน
+              </label>
+              <input
+                type="text"
+                value={instName}
+                onChange={(e) => setInstName(e.target.value)}
+                placeholder="เช่น iPhone, Credit TikTok, มอเตอร์ไซค์"
+                required
+                className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#4B5563]">
+                รูปแบบการกำหนดยอดผ่อน
+              </label>
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E5E7EB] bg-gray-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setInstMode('auto')}
+                  className={cn(
+                    'rounded-lg py-2 text-xs font-semibold transition-colors',
+                    instMode === 'auto'
+                      ? 'bg-white text-[#C15F37] shadow-sm'
+                      : 'text-[#4B5563]',
+                  )}
+                >
+                  เฉลี่ยอัตโนมัติ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstMode('custom')}
+                  className={cn(
+                    'rounded-lg py-2 text-xs font-semibold transition-colors',
+                    instMode === 'custom'
+                      ? 'bg-white text-[#C15F37] shadow-sm'
+                      : 'text-[#4B5563]',
+                  )}
+                >
+                  กำหนดยอดเอง
+                </button>
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#4B5563]">
-                  ชื่อรายการผ่อน
-                </label>
-                <input
-                  type="text"
-                  value={instName}
-                  onChange={(e) => setInstName(e.target.value)}
-                  placeholder="เช่น iPhone, มอเตอร์ไซค์"
-                  required
-                  className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-xs text-[#1A1A1A] outline-none focus:border-[#C15F37]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#4B5563]">
-                  ยอดต่องวด (฿)
+                  {instMode === 'auto'
+                    ? 'ยอดหนี้ทั้งหมด (฿)'
+                    : 'ยอดหนี้ทั้งหมด (฿, ไม่บังคับ)'}
                 </label>
                 <input
                   type="number"
                   inputMode="decimal"
                   min="0.01"
                   step="0.01"
-                  value={instMonthly}
-                  onChange={(e) => setInstMonthly(e.target.value)}
-                  placeholder="1500"
-                  required
+                  value={instTotalAmount}
+                  onChange={(e) => setInstTotalAmount(e.target.value)}
+                  placeholder="เช่น 1465"
+                  required={instMode === 'auto'}
                   className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
                 />
               </div>
+              {instMode === 'custom' ? (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#4B5563]">
+                    ยอดที่ต้องการจ่าย/เดือน (฿)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    step="0.01"
+                    value={instMonthly}
+                    onChange={(e) => setInstMonthly(e.target.value)}
+                    placeholder="เช่น 250"
+                    required
+                    className="w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm font-semibold text-[#1A1A1A] outline-none focus:border-[#C15F37]"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col justify-center rounded-xl border border-[#EED8CC] bg-[#FBF1EC] px-3 py-2">
+                  <span className="text-[10px] text-[#4B5563]">
+                    ยอดเฉลี่ยต่อเดือน
+                  </span>
+                  <span className="text-sm font-bold text-[#C15F37]">
+                    {installmentPlanPreview
+                      ? formatBaht(installmentPlanPreview.monthlyAmount)
+                      : '—'}
+                  </span>
+                </div>
+              )}
             </div>
+
+            {installmentPlanPreview && (
+              <div className="space-y-1 rounded-xl border border-[#EED8CC] bg-[#FBF1EC]/70 px-3 py-2.5 text-[11px] text-[#4B5563]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    ยอดผ่อนต่องวด:{' '}
+                    <strong className="text-[#1A1A1A]">
+                      {formatBaht(installmentPlanPreview.monthlyAmount)}
+                    </strong>
+                  </span>
+                  <span>
+                    งวดสุดท้าย:{' '}
+                    <strong className="text-[#C15F37]">
+                      {formatBaht(installmentPlanPreview.lastInstallmentAmount)}
+                    </strong>
+                  </span>
+                </div>
+                <p className="text-[10px]">
+                  ยอดหนี้รวม {formatBaht(installmentPlanPreview.totalAmount)} ·{' '}
+                  {installmentPlanPreview.mode === 'auto'
+                    ? `เฉลี่ย ${installmentPlanPreview.totalInstallments} งวด`
+                    : `คำนวณงวดสุดท้ายอัตโนมัติ (คาดว่าจะครบในประมาณ ${installmentPlanPreview.estimatedPayoffMonths} เดือน)`}
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <div>
@@ -1701,7 +1938,28 @@ export function AddPage() {
             </div>
           </form>
 
-          <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#EED8CC] bg-[#FBF1EC] p-3.5 text-center shadow-sm">
+            <div>
+              <p className="text-[10px] text-[#4B5563]">หนี้ผ่อนคงเหลือรวม</p>
+              <p className="mt-0.5 text-sm font-bold text-[#1A1A1A]">
+                {formatBaht(totalRemainingDebtAll)}
+              </p>
+            </div>
+            <div className="border-x border-[#EED8CC]">
+              <p className="text-[10px] text-[#4B5563]">ยังไม่จ่ายเดือนนี้</p>
+              <p className="mt-0.5 text-sm font-bold text-[#C15F37]">
+                {unpaidActiveInstallments.length} รายการ
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-[#4B5563]">จ่ายแล้วเดือนนี้</p>
+              <p className="mt-0.5 text-sm font-bold text-emerald-700">
+                {paidActiveInstallments.length} รายการ
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
             <h3 className="text-sm font-semibold text-[#1A1A1A]">
               กำลังผ่อนอยู่ ({activeInstallments.length})
             </h3>
@@ -1710,111 +1968,174 @@ export function AddPage() {
                 ไม่มีรายการที่กำลังผ่อนชำระ
               </p>
             ) : (
-              <ul className="space-y-3">
-                {activeInstallments.map((item) => {
-                  const paidInstallments = getPaidInstallmentCount(item)
-                  const st = computeInstallmentStats({
-                    ...item,
-                    paid_installments: paidInstallments,
-                  })
-                  const cat = categoryMap.get(item.category_id)
-                  const paymentHistory = installmentPaymentHistory.get(item.id) ?? []
-                  const paidThisMonth =
-                    item.last_paid_month === currentMonth ||
-                    paymentHistory.some((payment) => payment.date.slice(0, 7) === currentMonth)
-                  return (
-                    <li
-                      key={item.id}
-                      className="space-y-2 rounded-xl border border-[#E5E7EB] bg-gray-50 p-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-semibold text-[#1A1A1A]">
-                              {item.name}
-                            </span>
-                            {paidThisMonth && (
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                จ่ายงวดเดือนนี้แล้ว
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#4B5563]">
-                            งวดละ {formatBaht(item.monthly_amount)} · ทุกวันที่{' '}
-                            {item.due_day} · หมวด {cat?.name ?? 'ไม่ระบุ'}
-                          </p>
-                        </div>
+              <>
+                {[
+                  {
+                    key: 'unpaid',
+                    title: `ยังไม่จ่ายเดือนนี้ (${unpaidActiveInstallments.length})`,
+                    items: unpaidActiveInstallments,
+                    titleClass: 'text-[#C15F37]',
+                  },
+                  {
+                    key: 'paid',
+                    title: `จ่ายแล้วเดือนนี้ (${paidActiveInstallments.length})`,
+                    items: paidActiveInstallments,
+                    titleClass: 'text-emerald-700',
+                  },
+                ]
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => (
+                    <div key={group.key} className="space-y-2">
+                      <h4 className={cn('text-xs font-bold', group.titleClass)}>
+                        {group.title}
+                      </h4>
+                      <ul className="space-y-3">
+                        {group.items.map((item) => {
+                          const paidInstallments = getPaidInstallmentCount(item)
+                          const paymentHistory =
+                            installmentPaymentHistory.get(item.id) ?? []
+                          const detail = computeInstallmentDetail(
+                            {
+                              ...item,
+                              paid_installments: paidInstallments,
+                            },
+                            paymentHistory,
+                          )
+                          const cat = categoryMap.get(item.category_id)
+                          const paidThisMonth =
+                            item.last_paid_month === currentMonth ||
+                            paymentHistory.some(
+                              (payment) =>
+                                payment.date.slice(0, 7) === currentMonth,
+                            )
+                          return (
+                            <li
+                              key={item.id}
+                              className={cn(
+                                'space-y-2.5 rounded-xl border p-3',
+                                paidThisMonth
+                                  ? 'border-emerald-200 bg-emerald-50/30'
+                                  : 'border-[#E5E7EB] bg-gray-50',
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-sm font-semibold text-[#1A1A1A]">
+                                      {item.name}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                        paidThisMonth
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-[#FBF1EC] text-[#C15F37]',
+                                      )}
+                                    >
+                                      {paidThisMonth
+                                        ? 'จ่ายแล้ว'
+                                        : 'ยังไม่จ่าย'}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-[11px] text-[#4B5563]">
+                                    งวดนี้ {formatBaht(detail.nextPaymentAmount)} ·
+                                    ทุกวันที่ {item.due_day} · หมวด{' '}
+                                    {cat?.name ?? 'ไม่ระบุ'}
+                                  </p>
+                                  {detail.cleanNote && (
+                                    <p className="mt-0.5 text-[10px] text-[#6B7280]">
+                                      {detail.cleanNote}
+                                    </p>
+                                  )}
+                                </div>
 
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => beginEditInstallment(item)}
-                            className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-orange-50 hover:text-[#C15F37]"
-                            aria-label={`แก้ไขรายการผ่อน ${item.name}`}
-                            title="แก้ไขรายการผ่อน"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPaymentModal({ kind: 'installment', item })
-                            }
-                            disabled={paidThisMonth}
-                            className="rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C] disabled:cursor-not-allowed disabled:bg-gray-300"
-                          >
-                            {paidThisMonth ? 'จ่ายแล้วเดือนนี้' : 'จ่ายเงิน'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm('ต้องการลบรายการผ่อนนี้ใช่ไหม?')
-                              ) {
-                                void deleteInstallment(item.id)
-                              }
-                            }}
-                            className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
-                            aria-label="ลบรายการผ่อน"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => beginEditInstallment(item)}
+                                    className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-orange-50 hover:text-[#C15F37]"
+                                    aria-label={`แก้ไขรายการผ่อน ${item.name}`}
+                                    title="แก้ไขรายการผ่อน"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPaymentModal({
+                                        kind: 'installment',
+                                        item,
+                                      })
+                                    }
+                                    disabled={paidThisMonth}
+                                    className="rounded-xl bg-[#C15F37] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A84D2C] disabled:cursor-not-allowed disabled:bg-gray-300"
+                                  >
+                                    {paidThisMonth ? 'จ่ายแล้ว' : 'จ่ายเงิน'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          'ต้องการลบรายการผ่อนนี้ใช่ไหม?',
+                                        )
+                                      ) {
+                                        void deleteInstallment(item.id)
+                                      }
+                                    }}
+                                    className="rounded-lg p-1.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
+                                    aria-label="ลบรายการผ่อน"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
 
-                      <div
-                        role="progressbar"
-                        aria-label={`ความคืบหน้าการผ่อน ${item.name}`}
-                        aria-valuemin={0}
-                        aria-valuemax={item.total_installments}
-                        aria-valuenow={paidInstallments}
-                        aria-valuetext={`จ่ายแล้ว ${paidInstallments} จาก ${item.total_installments} งวด`}
-                        className="h-2 w-full overflow-hidden rounded-full bg-gray-200"
-                      >
-                        <div
-                          className="h-full rounded-full bg-[#C15F37] transition-all"
-                          style={{ width: `${st.progressPercent}%` }}
-                        />
-                      </div>
+                              <div
+                                role="progressbar"
+                                aria-label={`ความคืบหน้าการผ่อน ${item.name}`}
+                                aria-valuemin={0}
+                                aria-valuemax={item.total_installments}
+                                aria-valuenow={paidInstallments}
+                                aria-valuetext={`จ่ายแล้ว ${paidInstallments} จาก ${item.total_installments} งวด`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-gray-200"
+                              >
+                                <div
+                                  className="h-full rounded-full bg-[#C15F37] transition-all"
+                                  style={{
+                                    width: `${detail.progressPercent}%`,
+                                  }}
+                                />
+                              </div>
 
-                      <div className="grid grid-cols-1 gap-1 text-[11px] text-[#4B5563] sm:grid-cols-2">
-                        <span>งวดละ {formatBaht(item.monthly_amount)}</span>
-                        <span>ทั้งหมด {item.total_installments} งวด</span>
-                        <span>จ่ายแล้ว {paidInstallments}/{item.total_installments} งวด</span>
-                        <span>เหลือ {st.remainingInstallments} งวด</span>
-                        <span className="font-semibold text-[#1A1A1A]">
-                          ยอดคงเหลือ {formatBaht(st.remainingAmount)}
-                        </span>
-                      </div>
+                              <div className="grid grid-cols-2 gap-1 text-[11px] text-[#4B5563]">
+                                <span>
+                                  จ่ายแล้ว {paidInstallments}/
+                                  {item.total_installments} งวด
+                                </span>
+                                <span>
+                                  เหลือ {detail.remainingInstallments} งวด
+                                </span>
+                                <span>
+                                  ยอดหนี้รวม {formatBaht(detail.totalAmount)}
+                                </span>
+                                <span className="font-semibold text-[#1A1A1A]">
+                                  หนี้คงเหลือ{' '}
+                                  {formatBaht(detail.remainingAmount)}
+                                </span>
+                              </div>
 
-                      <InstallmentPaymentHistory
-                        item={item}
-                        payments={paymentHistory}
-                      />
-                    </li>
-                  )
-                })}
-              </ul>
+                              <InstallmentPaymentHistory
+                                item={item}
+                                payments={paymentHistory}
+                              />
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+              </>
             )}
           </div>
 
@@ -1879,23 +2200,53 @@ export function AddPage() {
       <ConfirmPaymentModal
         open={paymentModal !== null}
         title={paymentModal ? paymentModal.item.name : ''}
+        amountLabel={
+          paymentModal?.kind === 'installment' ? 'ยอดผ่อนงวดนี้' : 'ยอดตั้งไว้'
+        }
+        subtitleHint={
+          paymentModal?.kind === 'installment'
+            ? (() => {
+                const payments =
+                  installmentPaymentHistory.get(paymentModal.item.id) ?? []
+                const paidCount = getPaidInstallmentCount(paymentModal.item)
+                const detail = computeInstallmentDetail(
+                  { ...paymentModal.item, paid_installments: paidCount },
+                  payments,
+                )
+                const nextTerm = Math.min(
+                  paymentModal.item.total_installments,
+                  paidCount + 1,
+                )
+                return `งวดที่ ${nextTerm}/${paymentModal.item.total_installments} · หนี้คงเหลือ ${formatBaht(detail.remainingAmount)} (จ่ายเฉพาะงวดนี้ ไม่ใช่ยอดหนี้ทั้งหมด)`
+              })()
+            : undefined
+        }
         defaultAmount={
           paymentModal
             ? paymentModal.kind === 'fixed'
               ? paymentModal.item.amount
-              : paymentModal.item.monthly_amount
+              : (() => {
+                  const payments =
+                    installmentPaymentHistory.get(paymentModal.item.id) ?? []
+                  const detail = computeInstallmentDetail(
+                    {
+                      ...paymentModal.item,
+                      paid_installments: getPaidInstallmentCount(
+                        paymentModal.item,
+                      ),
+                    },
+                    payments,
+                  )
+                  return detail.nextPaymentAmount > 0
+                    ? detail.nextPaymentAmount
+                    : paymentModal.item.monthly_amount
+                })()
             : 0
         }
         defaultCategoryId={
           paymentModal ? paymentModal.item.category_id : ''
         }
-        defaultNote={
-          paymentModal
-            ? paymentModal.kind === 'fixed'
-              ? paymentModal.item.name
-              : paymentModal.item.name
-            : ''
-        }
+        defaultNote={paymentModal ? paymentModal.item.name : ''}
         categories={allCategories}
         onClose={() => setPaymentModal(null)}
         onConfirm={handleConfirmPayment}

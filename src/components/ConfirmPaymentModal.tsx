@@ -16,6 +16,8 @@ interface ConfirmPaymentModalProps {
   defaultAmount: number
   defaultCategoryId: string
   defaultNote: string
+  amountLabel?: string
+  subtitleHint?: string
   categories: readonly CategoryRecord[]
   onClose: () => void
   onConfirm: (payload: ConfirmPaymentPayload) => Promise<void>
@@ -27,6 +29,8 @@ export function ConfirmPaymentModal({
   defaultAmount,
   defaultCategoryId,
   defaultNote,
+  amountLabel,
+  subtitleHint,
   categories,
   onClose,
   onConfirm,
@@ -93,8 +97,13 @@ export function ConfirmPaymentModal({
               ยืนยันยอดจ่ายจริง
             </h3>
             <p className="text-xs text-[#4B5563]">
-              {title} · ยอดตั้งไว้ {formatBaht(defaultAmount)}
+              {title} · {amountLabel ?? 'ยอดตั้งไว้'} {formatBaht(defaultAmount)}
             </p>
+            {subtitleHint && (
+              <p className="mt-0.5 text-[11px] font-medium text-[#C15F37]">
+                {subtitleHint}
+              </p>
+            )}
           </div>
           <button
             type="button"
